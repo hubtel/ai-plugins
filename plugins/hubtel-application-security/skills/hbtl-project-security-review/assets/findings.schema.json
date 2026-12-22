@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://hubtel.com/schemas/hbtl-project-security-review/findings-1.0.json",
+  "$id": "https://hubtel.com/schemas/hbtl-project-security-review/findings-1.1.json",
   "title": "Hubtel project security review findings",
   "description": "Output of hbtl-project-security-review. See the Report files section of SKILL.md.",
   "type": "object",
@@ -13,7 +13,7 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "1.0"
+      "const": "1.1"
     },
     "run": {
       "type": "object",
@@ -106,7 +106,8 @@
         "recommended_fix",
         "status",
         "notes",
-        "locations"
+        "locations",
+        "category"
       ],
       "properties": {
         "id": {
@@ -196,6 +197,59 @@
               }
             }
           }
+        },
+        "category": {
+          "description": "One of references/finding-categories.md. Part of the stable ID. JSON only, not a CSV column.",
+          "enum": [
+            "missing-authentication",
+            "missing-ownership-check",
+            "missing-role-check",
+            "client-side-enforcement",
+            "weak-otp-or-mfa",
+            "weak-session",
+            "weak-token-validation",
+            "weak-account-recovery",
+            "token-in-browser-storage",
+            "client-controlled-amount",
+            "client-controlled-destination",
+            "missing-idempotency",
+            "race-condition",
+            "invalid-state-transition",
+            "unverified-webhook",
+            "unverified-payment-status",
+            "ledger-or-reconciliation-gap",
+            "sql-injection",
+            "command-injection",
+            "path-injection",
+            "server-side-request-forgery",
+            "cross-site-scripting",
+            "unsafe-deserialization",
+            "unsafe-file-upload",
+            "mass-assignment",
+            "missing-input-validation",
+            "cross-site-request-forgery",
+            "open-redirect",
+            "permissive-cors",
+            "insecure-cross-window-message",
+            "missing-security-headers",
+            "untrusted-third-party-script",
+            "untrusted-header-forwarding",
+            "hardcoded-secret",
+            "secret-in-client-bundle",
+            "weak-cryptography",
+            "insecure-transport",
+            "sensitive-data-in-logs",
+            "personal-data-exposure",
+            "verbose-error",
+            "fail-open",
+            "missing-rate-limit",
+            "missing-audit-log",
+            "vulnerable-dependency",
+            "insecure-pipeline",
+            "insecure-configuration",
+            "logic-error",
+            "other"
+          ]
         }
       }
     }

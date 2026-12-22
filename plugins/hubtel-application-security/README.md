@@ -13,8 +13,10 @@ with one local commit per stage, and never push or open PRs unless you ask.
 | Kind | Name | Pack | Covers |
 |------|------|------|--------|
 | Skill | `hbtl-project-security-review` | `application-security` | Read-only review: identity and sessions, authorization and tenancy, money flows, abuse and logic bugs |
+| Skill | `hbtl-multi-repo-security-review` | `application-security` | Scheduled review across Azure DevOps repos: queues changed repos, one sub-agent per repo, results repository |
 | Skill | `hbtl-frontend-security` | `application-security` | C1 Sign-in & sessions · C2 Browser request integrity · Exposure (routes, secrets) |
 | MCP server | `hubtel-engineering` (`npx -y @hubtel/engineering-mcp@latest`) | — | `audit_packages`, used before any dependency install |
+| MCP server | `hubtel-azure-devops` (`https://eng-mcp.hbtlstaff.com/azure/mcp`) | — | Lists repositories and their latest commits for `hbtl-multi-repo-security-review` |
 
 ## Install
 
@@ -52,13 +54,45 @@ Automation. It asks no questions (it records its assumptions instead), changes n
   `confidence`, `title`, `detail`, `repo_or_service`, `reproduction_steps`, `recommended_fix`, `status`, `notes`.
 - `summary.md`: scope, counts, coverage, remediation order, and the assumptions it made.
 
-Finding IDs (`SEC-` plus a hash) stay the same across runs, and the next run keeps the `status` and `notes`
+Finding IDs (`SEC-` plus a hash) stay the same across runs because they use a fixed list of categories
+(`references/finding-categories.md`), and the next run keeps the `status` and `notes`
 from the previous `findings.json`. Set `accepted` or `false-positive` by hand; the skill never does. Output is
 redacted (no secrets, personal or payment data, or internal hosts) so it can be published. Reproduction steps
 are safe verification steps (code path and local tests with mocks), never exploits against running systems.
 
 **Triggers (examples):** security review of this repo or PR, scheduled or automated security scan, vulnerability audit, release review, review
 login / MFA / passkeys, check tenant isolation, review payments, payouts, refunds, wallets, or settlement.
+
+---
+
+## Skill: `hbtl-multi-repo-security-review`
+
+Runs `hbtl-project-security-review` across many Azure DevOps repositories in one unattended run, for example a
+scheduled Cursor Automation.
+
+1. Clones the **results repository** (`results_repo`, default `Front-End/Vulnerability-Findings`) that stores every repo's findings and a `state.json` of what was scanned at
+   which revision.
+2. Lists repositories through the `hubtel-azure-devops` MCP and queues those with new commits since their last
+   scan, never-scanned and blocked repos first.
+3. Reviews each queued repo in its **own sub-agent** (up to `max_parallel` at once, default 5). Each sub-agent
+   makes a partial clone (`--filter=blob:none`), runs the review into the repo's folder in the results
+   repository, and deletes the clone. **Fallback:** without sub-agents, it reviews repos inline, up to
+   `inline_cap` per run (default 10), and the next run continues the queue.
+4. Commits after each repo, rebuilds a combined `findings.csv` and `summary.md`, and pushes to the
+   `users/cursor/findings` branch of the results repository (created from the default branch on the first run).
+   It never pushes to the results repo's default branch, never force-pushes, and never changes or pushes the
+   scanned repos.
+
+Example automation prompt:
+
+```text
+/hbtl-multi-repo-security-review projects=Front-End include=Hubtel-Web-Checkout,Checkout-Web
+max_parallel=5 inline_cap=10
+```
+
+**Needs in the cloud environment:** network access to `eng-mcp.hbtlstaff.com`, credentials the run can use for
+the Azure DevOps MCP, and a dedicated service identity with Read on the scanned repos and Contribute on the
+results repository, limited by branch permissions to `users/cursor/findings`.
 
 ---
 

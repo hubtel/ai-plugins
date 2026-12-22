@@ -5,5 +5,9 @@
       "-y",
       "@hubtel/engineering-mcp@latest"
     ]
+  },
+  "hubtel-azure-devops": {
+    "type": "http",
+    "url": "https://eng-mcp.hbtlstaff.com/azure/mcp"
   }
 }

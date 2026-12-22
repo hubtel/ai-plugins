@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hubtel.com/schemas/hbtl-multi-repo-security-review/state-1.0.json",
+  "title": "Hubtel multi-repo security review state",
+  "description": "security-review/state.json in the results repository. See references/results-repo.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "last_run", "repos"],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "last_run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["started_at", "finished_at", "mode", "reviewed", "blocked", "still_queued"],
+      "properties": {
+        "started_at": { "type": "string", "format": "date-time" },
+        "finished_at": { "type": "string", "format": "date-time" },
+        "mode": { "enum": ["subagent", "inline"] },
+        "reviewed": { "type": "integer", "minimum": 0 },
+        "blocked": { "type": "integer", "minimum": 0 },
+        "still_queued": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "repos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["project", "repo", "default_branch", "status", "last_scanned_revision", "last_scanned_at", "last_attempt_at", "reason"],
+        "properties": {
+          "project": { "type": "string", "minLength": 1 },
+          "repo": { "type": "string", "minLength": 1 },
+          "default_branch": { "type": "string", "minLength": 1 },
+          "status": { "enum": ["done", "blocked", "removed"] },
+          "last_scanned_revision": {
+            "description": "Empty until the first successful review.",
+            "type": "string",
+            "pattern": "^([0-9a-f]{7,40})?$"
+          },
+          "last_scanned_at": {
+            "description": "Empty until the first successful review.",
+            "anyOf": [{ "type": "string", "format": "date-time" }, { "const": "" }]
+          },
+          "last_attempt_at": { "type": "string", "format": "date-time" },
+          "reason": { "type": "string" }
+        }
+      }
+    }
+  }
+}

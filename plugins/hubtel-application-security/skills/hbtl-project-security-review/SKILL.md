@@ -11,9 +11,9 @@ description: >-
   writes findings to JSON, CSV, and Markdown files in a fixed report format.
 metadata:
   author: "Hubtel Enablement Team"
-  version: "1.1.0"
+  version: "1.3.0"
   date_added: 20-11-2026
-  last_updated: 21-12-2026
+  last_updated: 22-12-2026
 ---
 
 # Project Security Review (`/hbtl-project-security-review`)
@@ -37,8 +37,15 @@ The review runs end to end without a person present, so it works the same in a c
 4. Inventory every path that can change monetary value, destination, entitlement, or financial state. Use [financial controls](references/financial-controls.md). For each path, record the actor, tenant, entry point, server-side authority, persistence, external side effects, retry behavior, and reconciliation. Trace money flows before declaring broad coverage.
 5. Review misuse cases using [abuse and logic bugs](references/abuse-and-logic-bugs.md). Compare intended behavior with actual code for unauthorized actors, unusual state, and failure paths. Look for security consequences in routine correctness bugs and for control gaps that compound across services.
 6. Verify findings against the real entry point, middleware order, defaults, caller constraints, data model, and runtime dependencies visible in scope. Search for existing controls that could invalidate the finding. Distinguish code-supported findings from hypotheses and gaps that require deployment or provider evidence. Treat scanner output as leads and confirm affected versions and context.
-7. Write the report files described below. Group shared root causes into one finding and list every affected location. Make code changes only if requested.
+7. Write the report files described below. Group them as described in [Grouping findings](#grouping-findings). Make code changes only if requested.
 8. Check the output (see [Finishing the run](#finishing-the-run)), then reply with one line: the output folder, the number of findings by severity, and the number of coverage rows that are `Blocked`.
+
+### Secrets in git history
+
+Check whether the clone holds full history: `git rev-parse --is-shallow-repository` and `git config --get remote.origin.partialclonefilter`.
+
+- **Shallow or partial clone:** old file contents are missing. Check only file names, with `git log --no-renames --name-only`. Do not run `git log -p`, `-S`, or `-G`, which download the missing contents one by one. Mark the "Secrets in git history" coverage row `Partially reviewed` and recommend a dedicated secret scanner. Never report the history as free of secrets.
+- **Full clone:** search the contents too, and mark the row by what you searched.
 
 ## Report files
 
@@ -59,7 +66,7 @@ Every finding has exactly these report fields, in this order. Do not add risk, r
 | Field | Content |
 |-------|---------|
 | `id` | Stable ID. See [Stable IDs](#stable-ids). |
-| `severity` | `Critical` for credible paths to material unauthorized money movement or broad compromise, `High` for substantial impact such as account takeover or cross-tenant access, `Medium` for limited impact or meaningful prerequisites, `Low` for defense-in-depth gaps. Base it on reach, prerequisites, scale, and existing controls. |
+| `severity` | `Critical`, `High`, `Medium`, or `Low`. See [Severity](#severity). |
 | `classification` | `vulnerability` (supported by code), `potential-vulnerability` (needs deployment or provider evidence), or `correctness-bug`. |
 | `confidence` | `High`, `Medium`, or `Low`. Track it separately from severity. |
 | `title` | One line, under 100 characters, naming the control failure and where it happens. Example: "Refund endpoint does not check merchant ownership". |
@@ -70,24 +77,64 @@ Every finding has exactly these report fields, in this order. Do not add risk, r
 | `status` | `open`, `fixed`, `accepted`, or `false-positive`. See [Carrying status between runs](#carrying-status-between-runs). |
 | `notes` | Assumptions, evidence still needed, related finding IDs, and status history. Empty string when there is nothing to note. |
 
-Each finding in `findings.json` also has `locations`: the files and lines the finding rests on, each with `path` (relative to the repo root), `line`, and `symbol` (the enclosing function, method, route, or class). Owner lookup uses `locations`. They are not a CSV column, because `detail` already cites them.
+Each finding in `findings.json` also has two fields that are not CSV columns. `category` is one name from [finding categories](references/finding-categories.md) and is part of the stable ID. `locations` lists the files and lines the finding rests on, primary location first, each with `path` (relative to the repo root), `line`, and `symbol` (the enclosing function, method, route, or class). Owner lookup uses `locations`. The CSV leaves them out because `detail` already cites them.
 
 Order findings by severity, then by confidence, then by `id`.
+
+### Severity
+
+Rate the impact as if the finding is real. Do not lower it because evidence is missing: `classification` and `confidence` already say how sure you are. Do lower it for controls you can see in the code. Use the highest row that fits.
+
+| Severity | Use when |
+|----------|----------|
+| `Critical` | Someone without authorization can move or create material value, take over accounts at scale, or gain broad control of a system or its data. |
+| `High` | Someone can take over an account, start a payment or loan without a required approval such as OTP, or read or change another person's or merchant's sensitive records. This includes returning national ID, financial, or credit data to a caller who is not verified as its owner. |
+| `Medium` | The impact is limited or needs meaningful prerequisites, such as a victim's click, a compromised third party, or guessing a code. This includes creating records without authentication when no money moves and no sensitive data is returned, and exposing contact details such as names or phone numbers. |
+| `Low` | A defense-in-depth gap or correctness bug with no direct path to harm shown in the code. |
+
+### Grouping findings
+
+- **One finding:** the same category, fixed by the same change, even if it affects many files. List every affected location.
+- **Separate findings:** different categories, even in the same function, or the same category needing unrelated fixes in different places. Link them by ID in `notes`.
 
 ### Stable IDs
 
 The same issue keeps the same ID across runs, so its status can be tracked. Line numbers move, so do not use them in the ID.
 
-1. Build the key `<repo_or_service>|<category>|<path>|<symbol>`, where `category` is a short kebab-case name for the control failure (`missing-tenant-check`, `webhook-signature`, `non-idempotent-payout`, `token-in-browser-storage`) and `path` and `symbol` come from the primary location.
-2. The ID is `SEC-` followed by the first 10 hex characters of the SHA-256 of that key, uppercase. Compute it with a command such as `printf '%s' "$KEY" | sha256sum | cut -c1-10 | tr a-f A-F`, not by hand.
+**1. Reuse first.** Read the previous `findings.json` in the output folder. If a previous finding describes the same control failure in the same place, reuse its `id`, `category`, and primary location, even if the rules below would now give something else or the code was renamed or moved. Note a rename or move in `notes`. Do not merge or split findings that already have IDs.
 
-If two different findings produce the same key, make the category more specific instead of adding a suffix.
+**2. Otherwise build the key** `<repo_or_service>|<category>|<path>|<symbol>`.
+
+`category` is one name from [finding categories](references/finding-categories.md), chosen with the rules there.
+
+`path` comes from the primary location, which is the first item in `locations`. It is always a file in this repo, even when an upstream service should also have the control:
+
+1. If existing code is wrong, use the place where the wrong code is written, such as the shared helper, not its callers.
+2. If a check is missing, use the entry point that should have it, such as the route handler, not a helper it calls.
+3. If that still leaves several places, use the first path in byte order, as `LC_ALL=C sort` gives. Count every affected place, not only the one with the strongest evidence. In byte order, uppercase letters come before `[`, and `[` comes before lowercase letters.
+
+`symbol` is the first of these that fits the primary location:
+
+| Primary location | `symbol` |
+|------------------|----------|
+| Unnamed default export, such as a Nuxt or Next.js route handler | `default` |
+| Secret, key, or other constant | The name it is declared with; the first one in the file if there are several |
+| Existing configuration setting | Its key path, such as `app.head.script` |
+| Setting that is missing from a configuration file | `default` |
+| Lifecycle hook or watcher callback | The hook name, such as `onMounted` |
+| Anything else | The nearest enclosing named function, method, computed value, or class |
+
+**3. Compute the ID** as `SEC-` followed by the first 10 hex characters of the SHA-256 of that key, uppercase. Use a command such as `printf '%s' "$KEY" | sha256sum | cut -c1-10 | tr a-f A-F`, not by hand.
+
+If two new findings produce the same key, combine them into one finding and describe both problems. If a new finding produces the ID of a different previous finding, add it to that finding.
 
 ### Carrying status between runs
 
 Before writing, read the previous `findings.json` from the output folder, if there is one.
 
-- **Same ID found again:** keep the previous `status` and `notes`. Exception: a finding that was `fixed` and is found again becomes `open`, with a note saying it came back at this revision.
+- **Same ID found again:** keep the previous `status`. Keep the previous `notes` and add new information after them. Update `title`, `detail`, `locations`, `reproduction_steps`, and `recommended_fix` when the code or evidence has changed.
+- **Severity:** keep the previous `severity`. Change it only when the code, the affected scope, or the evidence has changed, or when it clearly contradicts the [severity table](#severity). Record the change in `notes`, as in `Severity changed from Low to Medium at <revision>: <reason>`.
+- **`fixed`, but the issue is in the code:** set it to `open` and note that it was found again at this revision.
 - **`accepted` or `false-positive`:** these are decisions people made. Keep them, and keep the finding in the output so the decision stays visible. Never set either status yourself.
 - **Previously `open` and not found now:** set `status` to `fixed` only if you checked the previous locations and the control is now in place. Note the revision. If the code was removed or moved out of scope, keep it `open` and say so in `notes`.
 - **New finding:** `status` is `open`.
@@ -139,7 +186,7 @@ Revision: {commit SHA} · Branch: {branch} · Run: {ISO 8601 UTC} · Skill: hbtl
 - {assumption made instead of asking}
 ```
 
-List coverage by flow or control, and state which remote settings, services, or provider controls were unavailable. In the remediation order, put release blockers first. If there are no findings, say so and tie that result to the coverage table.
+List coverage by flow or control, and state which remote settings, services, or provider controls were unavailable. In the remediation order, list only `open` findings, in the same order as the report. Mark `Critical` and `High` ones as release blockers. The run time is when the review started, as in `started_at`. If there are no findings, say so and tie that result to the coverage table.
 
 ### Finishing the run
 

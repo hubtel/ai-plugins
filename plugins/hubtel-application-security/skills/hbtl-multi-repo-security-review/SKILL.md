@@ -1,0 +1,87 @@
+---
+name: hbtl-multi-repo-security-review
+description: >-
+  Run hbtl-project-security-review across many Azure DevOps repositories in one
+  unattended run, such as a scheduled Cursor Automation. Lists repos through the
+  Azure DevOps MCP, queues the ones with new commits since their last scan,
+  reviews each in its own sub-agent (or inline up to a cap when sub-agents are
+  unavailable), and stores per-repo and combined findings in a results
+  repository. Use for scheduled security scans, security sweeps across repos,
+  or refreshing the security findings portal.
+metadata:
+  author: "Hubtel Enablement Team"
+  version: "1.2.0"
+  date_added: 21-12-2026
+  last_updated: 22-12-2026
+---
+
+# Multi-repo Security Review (`/hbtl-multi-repo-security-review`)
+
+Orchestrate security reviews across repositories. Each repository is reviewed by [`hbtl-project-security-review`](../hbtl-project-security-review/SKILL.md), which defines the report format, stable IDs, status carry-over, safe reproduction steps, and redaction. This skill decides which repos to review, runs the reviews, and stores the results. It never reads application code itself.
+
+## Rules
+
+- **Unattended.** Do not stop to ask questions. Record assumptions in the combined `summary.md`.
+- **Scanned repos are read-only.** Clone them to a temporary folder, never change, commit to, or push to them, and delete each clone when its review ends.
+- **The results repository is the only place you write and push.** Push only to `results_branch`. Never push to the results repo's default branch (`master` or `main`) or any other branch, and never force-push.
+- **No live targets.** Use the Azure DevOps MCP only for read-only lookups. Do not call deployed services.
+- **Credentials.** Use the git and MCP credentials the environment provides. Never print tokens, and never write a URL that contains a token to any file, log, or commit.
+- **Keep going.** A repo that fails is recorded as `blocked` with the reason and retried on the next run. Only stop the whole run for the preflight failures listed below.
+
+## Inputs
+
+Read these from the request. Use the default when one is missing and record it as an assumption.
+
+| Input | Meaning | Default |
+|-------|---------|---------|
+| `results_repo` | Azure DevOps project and repository that store findings | `Front-End/Vulnerability-Findings` |
+| `results_branch` | Branch of the results repo to read and push. Must not be the default branch. | `users/cursor/findings` |
+| `projects` | Azure DevOps projects to scan | every project the credentials can read |
+| `include` / `exclude` | Repo name patterns to include or skip | include all, exclude none |
+| `max_parallel` | Sub-agents running at the same time | `5` |
+| `inline_cap` | Repos reviewed per run in fallback mode | `10` |
+
+## Run
+
+### 1. Preflight
+
+1. Clone the results repo and check out `results_branch`. If the branch does not exist yet (the first run), create it from the repo's default branch; it is pushed at the end of the run. If `results_branch` is the repo's default branch, stop: the run may not push there. Read `security-review/state.json` if it exists; otherwise start with an empty state.
+2. Call the Azure DevOps MCP once to confirm it responds.
+3. Choose the mode. Use **sub-agent mode** if you have a way to start sub-agents or background tasks. Otherwise use **inline mode**. State the mode in one line.
+
+If the results repo cannot be cloned or the Azure DevOps MCP does not respond, stop: report the reason in one line and write nothing.
+
+### 2. Inventory
+
+1. With the Azure DevOps MCP, list the repositories in each project in `projects`. Skip disabled, empty, and fork repositories, then apply `include` and `exclude`.
+2. For each remaining repo, get its default branch and the latest commit on that branch.
+3. Repos in `state.json` that are no longer in the inventory get `status: removed`. Keep their findings folder.
+
+### 3. Queue
+
+Queue a repo when any of these is true:
+
+- it has no entry in `state.json`;
+- its latest commit differs from `last_scanned_revision`;
+- its last `status` is `blocked`.
+
+Order the queue: never-scanned repos first, then by oldest `last_scanned_at`. Repos not queued keep their state and findings as they are.
+
+### 4. Review each queued repo
+
+Each repo's results go to `security-review/repos/<project>/<repo>/` in the results checkout. That folder holds the previous `findings.json`, which the review reads to keep IDs and carry status forward. If `state.json` has a `last_scanned_revision` for a repo but that file is missing or does not parse, do not review it: mark it `blocked` with that reason, because a review without it can give known issues new IDs.
+
+**Sub-agent mode.** Start one sub-agent per repo, at most `max_parallel` at a time, with the brief in [sub-agent brief](references/subagent-brief.md). Do not read the repo's code or findings into your own context; keep only the one-line result each sub-agent returns.
+
+After each sub-agent finishes, check that `findings.json` exists in that repo's folder and has `run.revision` equal to the revision you queued. If a sub-agent could not start, or its files are not visible in your results checkout, switch to inline mode for the rest of the queue and record why.
+
+**Inline mode.** Review repos one at a time by following the same brief yourself, up to `inline_cap` repos. After each repo, keep only its one-line result before starting the next. Leave the rest of the queue for the next run.
+
+**After each repo, in both modes:** update its entry in `state.json` (see [results repository](references/results-repo.md)) and commit the results checkout locally with the message `security-review: <project>/<repo> at <short revision>`. A failed or timed-out review gets `status: blocked` with the reason.
+
+### 5. Combine and push
+
+1. Rebuild the combined `security-review/findings.csv` and `security-review/summary.md` from every repo's `findings.json`, as described in [results repository](references/results-repo.md).
+2. Scan the combined files for anything the redaction rules of `hbtl-project-security-review` forbid, and fix it.
+3. Commit, then push to `results_branch`. If the push is rejected because the branch moved, pull with rebase and push again once. If it still fails, report it; the local commits are the run's record.
+4. Reply with one line: the mode, repos reviewed, repos blocked, repos still queued, and open findings by severity.

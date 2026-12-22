@@ -157,8 +157,8 @@
       "name": "hubtel-application-security",
       "displayName": "Hubtel Application Security",
       "source": "./plugins/hubtel-application-security",
-      "description": "Application security skills for Hubtel apps. Project security review: a read-only review of sessions, permissions, tenancy, and money flows. Frontend security: move Next.js and Nuxt frontends to a BFF session model, then plan and apply approved fixes for sign-in, renewal, sign-out, origin checks, CORS, CSP, unauthenticated routes, and hardcoded credentials.",
-      "version": "0.4.0",
+      "description": "Application security skills for Hubtel apps. Project security review: a read-only review of sessions, permissions, tenancy, and money flows, written to a fixed findings format. Multi-repo security review: scheduled reviews across Azure DevOps repos with one sub-agent per repo. Frontend security: move Next.js and Nuxt frontends to a BFF session model, then plan and apply approved fixes for sign-in, renewal, sign-out, origin checks, CORS, CSP, unauthenticated routes, and hardcoded credentials.",
+      "version": "0.7.0",
       "author": {
         "name": "Hubtel Enablement Team",
         "email": "engineering@hubtel.com"
@@ -178,7 +178,8 @@
       ],
       "skills": [
         "./skills/hbtl-frontend-security",
-        "./skills/hbtl-project-security-review"
+        "./skills/hbtl-project-security-review",
+        "./skills/hbtl-multi-repo-security-review"
       ],
       "mcpServers": {
         "hubtel-engineering": {
@@ -187,6 +188,10 @@
             "-y",
             "@hubtel/engineering-mcp@latest"
           ]
+        },
+        "hubtel-azure-devops": {
+          "type": "http",
+          "url": "https://eng-mcp.hbtlstaff.com/azure/mcp"
         }
       }
     }

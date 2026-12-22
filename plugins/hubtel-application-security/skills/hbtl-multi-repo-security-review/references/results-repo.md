@@ -1,0 +1,87 @@
+# Results repository
+
+One Azure DevOps repository stores the results of every run. Its git history is the record of past runs.
+
+## Layout
+
+```text
+security-review/
+  state.json                    # one entry per repository; see below
+  findings.csv                  # combined findings from every repo
+  summary.md                    # combined summary of the latest run
+  repos/
+    <project>/<repo>/
+      findings.json             # written by hbtl-project-security-review
+      findings.csv
+      summary.md
+```
+
+## state.json
+
+Must validate against [`assets/state.schema.json`](../assets/state.schema.json).
+
+```json
+{
+  "schema_version": "1.0",
+  "last_run": {
+    "started_at": "2026-12-21T02:00:00Z",
+    "finished_at": "2026-12-21T03:10:00Z",
+    "mode": "subagent",
+    "reviewed": 6,
+    "blocked": 1,
+    "still_queued": 0
+  },
+  "repos": [
+    {
+      "project": "Payments",
+      "repo": "orders-api",
+      "default_branch": "main",
+      "status": "done",
+      "last_scanned_revision": "9fdca0a1b2c3",
+      "last_scanned_at": "2026-12-21T02:14:00Z",
+      "last_attempt_at": "2026-12-21T02:14:00Z",
+      "reason": ""
+    }
+  ]
+}
+```
+
+| Field | Rule |
+|-------|------|
+| `status` | `done` after a successful review, `blocked` after a failed one, `removed` when the repo left the inventory. |
+| `last_scanned_revision`, `last_scanned_at` | Change only when a review succeeds. A blocked review leaves them as they were, so the repo is queued again. |
+| `last_attempt_at` | Set on every attempt. |
+| `reason` | One sentence for `blocked` or `removed`; empty for `done`. No secrets. |
+
+Keep `repos` sorted by `project`, then `repo`, so diffs stay small.
+
+## Combined findings.csv
+
+Concatenate the rows of every repo's `findings.json`, skipping repos with `status: removed`. Use the same eleven columns and CSV rules as `hbtl-project-security-review`; `repo_or_service` already identifies the repo. Order rows by severity, then confidence, then `repo_or_service`, then `id`.
+
+## Combined summary.md
+
+```markdown
+# Security review — all repositories
+
+Run: {started_at} to {finished_at} · Mode: {subagent | inline} · Skill: hbtl-multi-repo-security-review {version}
+
+## This run
+Reviewed {n} · Blocked {n} · Still queued {n} · Unchanged since last scan {n}
+
+## Open findings
+| Severity | Count |
+|----------|-------|
+
+## Repositories
+| Repository | Revision | Last scanned | Status | Critical | High | Medium | Low |
+|------------|----------|--------------|--------|----------|------|--------|-----|
+
+## Blocked
+- {project}/{repo}: {reason}
+
+## Assumptions
+- {assumption made instead of asking, including any input that used its default}
+```
+
+Counts are open findings only. If inline mode left repos queued, say how many and that the next run continues with them.
