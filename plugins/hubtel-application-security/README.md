@@ -43,10 +43,21 @@ ask for changes, and it never probes live targets or makes real transactions.
   and retries, webhooks, ledgers, and reconciliation.
 - Looks for abuse cases and logic bugs, including control gaps that compound across services.
 
-It reports findings by severity with file and line evidence, coverage per flow or control, and a remediation
-order.
+It runs unattended, so the same skill works in a conversation and in a scheduled cloud run such as a Cursor
+Automation. It asks no questions (it records its assumptions instead), changes no code, and writes its report to
+`.hbtl/security-review/` in the target repo:
 
-**Triggers (examples):** security review of this repo or PR, vulnerability audit, release review, review
+- `findings.json`: run metadata, findings, and coverage, validated by `assets/findings.schema.json`.
+- `findings.csv`: one row per finding for Excel, with the columns `id`, `severity`, `classification`,
+  `confidence`, `title`, `detail`, `repo_or_service`, `reproduction_steps`, `recommended_fix`, `status`, `notes`.
+- `summary.md`: scope, counts, coverage, remediation order, and the assumptions it made.
+
+Finding IDs (`SEC-` plus a hash) stay the same across runs, and the next run keeps the `status` and `notes`
+from the previous `findings.json`. Set `accepted` or `false-positive` by hand; the skill never does. Output is
+redacted (no secrets, personal or payment data, or internal hosts) so it can be published. Reproduction steps
+are safe verification steps (code path and local tests with mocks), never exploits against running systems.
+
+**Triggers (examples):** security review of this repo or PR, scheduled or automated security scan, vulnerability audit, release review, review
 login / MFA / passkeys, check tenant isolation, review payments, payouts, refunds, wallets, or settlement.
 
 ---

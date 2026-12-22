@@ -6,17 +6,28 @@ description: >-
   combinations of control gaps that could enable abuse. Use for vulnerability audits, release
   reviews, login and session security, MFA and passkeys, authorization and
   tenant isolation, and software that handles payments, payouts, refunds,
-  wallet balances, billing, settlement, or other financial state.
+  wallet balances, billing, settlement, or other financial state. Runs
+  unattended, so it also suits scheduled or automated scans in the cloud, and
+  writes findings to JSON, CSV, and Markdown files in a fixed report format.
 metadata:
   author: "Hubtel Enablement Team"
-  version: "1.0.0"
+  version: "1.1.0"
   date_added: 20-11-2026
-  last_updated: 20-11-2026
+  last_updated: 21-12-2026
 ---
 
 # Project Security Review (`/hbtl-project-security-review`)
 
-Review in read-only mode by default. Use source, configuration, migrations, existing tests, and supplied scanner results. Keep verification defensive through code inspection and existing safe local checks with mocks or synthetic data. Avoid exploit development, vulnerability reproduction, offensive automation, live target probing, and real transactions. Redact credentials, personal data, and payment details.
+Review in read-only mode by default. Use source, configuration, migrations, existing tests, and supplied scanner results. Keep verification defensive through code inspection and existing safe local checks with mocks or synthetic data. Avoid exploit development, vulnerability reproduction against running systems, offensive automation, live target probing, and real transactions. Redact credentials, personal data, and payment details.
+
+## Running unattended
+
+The review runs end to end without a person present, so it works the same in a conversation and in a scheduled cloud run such as a Cursor Automation.
+
+- **Do not stop to ask questions.** Choose the conservative option, then record the assumption in `summary.md` under Assumptions and in the `notes` of every affected finding.
+- **Read-only.** Do not change source, configuration, or dependencies. Do not commit, push, open pull requests, or post messages unless the request explicitly asks. Write only the files in the output folder.
+- **No live targets.** Do not call deployed services, provider APIs, or production data. MCP servers may be used for read-only lookups of repositories, services, and dependencies.
+- **Finish the run.** If part of the scope cannot be reviewed (a missing submodule, an unreachable MCP server, a missing secret), mark that coverage row `Blocked` with the reason and continue. Write the output files even when there are no findings.
 
 ## Review workflow
 
@@ -26,11 +37,112 @@ Review in read-only mode by default. Use source, configuration, migrations, exis
 4. Inventory every path that can change monetary value, destination, entitlement, or financial state. Use [financial controls](references/financial-controls.md). For each path, record the actor, tenant, entry point, server-side authority, persistence, external side effects, retry behavior, and reconciliation. Trace money flows before declaring broad coverage.
 5. Review misuse cases using [abuse and logic bugs](references/abuse-and-logic-bugs.md). Compare intended behavior with actual code for unauthorized actors, unusual state, and failure paths. Look for security consequences in routine correctness bugs and for control gaps that compound across services.
 6. Verify findings against the real entry point, middleware order, defaults, caller constraints, data model, and runtime dependencies visible in scope. Search for existing controls that could invalidate the finding. Distinguish code-supported findings from hypotheses and gaps that require deployment or provider evidence. Treat scanner output as leads and confirm affected versions and context.
-7. Return findings first, ordered by severity and financial or account impact. Group shared root causes and list affected paths. Suggest a specific corrective control and safe acceptance criteria for each item. Make changes only if requested.
+7. Write the report files described below. Group shared root causes into one finding and list every affected location. Make code changes only if requested.
+8. Check the output (see [Finishing the run](#finishing-the-run)), then reply with one line: the output folder, the number of findings by severity, and the number of coverage rows that are `Blocked`.
 
-## Report
+## Report files
 
-- **Scope and revision** with the services and flows reviewed.
-- **Findings** labeled as a code-supported vulnerability, a potential vulnerability needing evidence, or a correctness bug. For security findings, state the actor's starting access, violated security invariant, and plausible business impact at a conceptual level. Describe associated control gaps together when the code supports their interaction. Include severity, confidence, file and line evidence, control failure, prerequisites, impact, and fix. Separate verified source findings from items needing evidence. Describe impact in business terms such as cross-merchant data exposure or duplicate settlement.
-- **Coverage** by flow or control with statuses of Reviewed, Partially reviewed, Blocked, or Not applicable. State which remote settings, services, or provider controls were unavailable. If no issues were found, tie that result to inspected scope.
-- **Remediation order** with release blockers and subsequent fixes. Use Critical for credible paths to material unauthorized money movement or broad compromise, High for substantial impact such as account takeover or cross-tenant access, Medium for limited impact or meaningful prerequisites, and Low for defense-in-depth gaps. Base priority on reach, prerequisites, scale, and existing controls. Track confidence independently.
+Write to `.hbtl/security-review/` at the repository root, unless the request names another folder. Replace the files from the previous run in place.
+
+| File | Contents |
+|------|----------|
+| `findings.json` | Run metadata, findings, and coverage. Must validate against [`assets/findings.schema.json`](assets/findings.schema.json). |
+| `findings.csv` | One row per finding with the eleven report fields, for Excel and other tools. |
+| `summary.md` | Scope and revision, counts by severity, coverage, remediation order, and assumptions. |
+
+`findings.json` is the source of truth. Generate `findings.csv` from it, so the two always agree.
+
+### Finding fields
+
+Every finding has exactly these report fields, in this order. Do not add risk, residual risk, prerequisites, violated invariant, or business impact fields.
+
+| Field | Content |
+|-------|---------|
+| `id` | Stable ID. See [Stable IDs](#stable-ids). |
+| `severity` | `Critical` for credible paths to material unauthorized money movement or broad compromise, `High` for substantial impact such as account takeover or cross-tenant access, `Medium` for limited impact or meaningful prerequisites, `Low` for defense-in-depth gaps. Base it on reach, prerequisites, scale, and existing controls. |
+| `classification` | `vulnerability` (supported by code), `potential-vulnerability` (needs deployment or provider evidence), or `correctness-bug`. |
+| `confidence` | `High`, `Medium`, or `Low`. Track it separately from severity. |
+| `title` | One line, under 100 characters, naming the control failure and where it happens. Example: "Refund endpoint does not check merchant ownership". |
+| `detail` | What is wrong, the entry point, why existing controls do not prevent it, and the file and line evidence. Plain text, at most about 150 words. Describe related control gaps together when the code supports their interaction. |
+| `repo_or_service` | `<repo>` when the repo holds one service, otherwise `<repo>/<service>`. Use the repo name from the git remote and the service name from the project or deployment file. |
+| `reproduction_steps` | Safe verification steps, one array item per step, in order. See [Reproduction steps](#reproduction-steps). |
+| `recommended_fix` | The specific corrective control and how to confirm it works. |
+| `status` | `open`, `fixed`, `accepted`, or `false-positive`. See [Carrying status between runs](#carrying-status-between-runs). |
+| `notes` | Assumptions, evidence still needed, related finding IDs, and status history. Empty string when there is nothing to note. |
+
+Each finding in `findings.json` also has `locations`: the files and lines the finding rests on, each with `path` (relative to the repo root), `line`, and `symbol` (the enclosing function, method, route, or class). Owner lookup uses `locations`. They are not a CSV column, because `detail` already cites them.
+
+Order findings by severity, then by confidence, then by `id`.
+
+### Stable IDs
+
+The same issue keeps the same ID across runs, so its status can be tracked. Line numbers move, so do not use them in the ID.
+
+1. Build the key `<repo_or_service>|<category>|<path>|<symbol>`, where `category` is a short kebab-case name for the control failure (`missing-tenant-check`, `webhook-signature`, `non-idempotent-payout`, `token-in-browser-storage`) and `path` and `symbol` come from the primary location.
+2. The ID is `SEC-` followed by the first 10 hex characters of the SHA-256 of that key, uppercase. Compute it with a command such as `printf '%s' "$KEY" | sha256sum | cut -c1-10 | tr a-f A-F`, not by hand.
+
+If two different findings produce the same key, make the category more specific instead of adding a suffix.
+
+### Carrying status between runs
+
+Before writing, read the previous `findings.json` from the output folder, if there is one.
+
+- **Same ID found again:** keep the previous `status` and `notes`. Exception: a finding that was `fixed` and is found again becomes `open`, with a note saying it came back at this revision.
+- **`accepted` or `false-positive`:** these are decisions people made. Keep them, and keep the finding in the output so the decision stays visible. Never set either status yourself.
+- **Previously `open` and not found now:** set `status` to `fixed` only if you checked the previous locations and the control is now in place. Note the revision. If the code was removed or moved out of scope, keep it `open` and say so in `notes`.
+- **New finding:** `status` is `open`.
+
+### Reproduction steps
+
+The steps let an engineer confirm the finding safely. They are verification steps, not an exploit.
+
+- Point to the code path in order: entry point, then each function the request passes through, then the missing or broken check.
+- Where a safe local check exists, describe it: an existing test to run, or a unit or integration test to write with mocks and synthetic data, and the result that shows the issue.
+- Never include working exploit payloads, steps against deployed or shared environments, real credentials, or real accounts, cards, or money movements.
+- For `potential-vulnerability`, state the evidence that would confirm or rule it out, such as a gateway setting or a provider dashboard option.
+
+### Redaction
+
+Findings may be published to a portal, so redact before writing any file.
+
+- Never write secret values: tokens, keys, passwords, connection strings, signing secrets. Refer to a secret by `file:line`, kind, and fingerprint (the first 4 characters and the length), as in `sk_l… (32 chars)`.
+- Never write personal data or payment data: names, phone numbers, emails, card numbers, account or wallet numbers, national IDs. Replace them with a placeholder such as `<phone>`.
+- Do not include internal IP addresses, private hostnames, or full internal URLs. Use the service name instead.
+- Keep code excerpts to the few lines that show the issue, with literal values redacted.
+
+### findings.csv
+
+- UTF-8 with a header row, comma-separated, quoted per RFC 4180 (quote any field that contains a comma, quote, or line break, and double embedded quotes).
+- Columns, in order: `id`, `severity`, `classification`, `confidence`, `title`, `detail`, `repo_or_service`, `reproduction_steps`, `recommended_fix`, `status`, `notes`.
+- Put all reproduction steps in one cell, numbered `1.`, `2.`, … and separated by line breaks.
+
+### summary.md
+
+```markdown
+# Security review — {repo}
+
+Revision: {commit SHA} · Branch: {branch} · Run: {ISO 8601 UTC} · Skill: hbtl-project-security-review {version}
+
+## Counts
+| Severity | Open | Fixed | Accepted | False positive |
+|----------|------|-------|----------|----------------|
+
+## Coverage
+| Area | Status | Notes |
+|------|--------|-------|
+| {flow or control} | Reviewed / Partially reviewed / Blocked / Not applicable | {what was or was not available} |
+
+## Remediation order
+1. {id} {title} (release blocker)
+
+## Assumptions
+- {assumption made instead of asking}
+```
+
+List coverage by flow or control, and state which remote settings, services, or provider controls were unavailable. In the remediation order, put release blockers first. If there are no findings, say so and tie that result to the coverage table.
+
+### Finishing the run
+
+1. Check that `findings.json` parses, has every required field for each finding, and has unique IDs.
+2. Check that `findings.csv` has one row per finding and the columns above.
+3. Scan the output folder for anything the redaction rules forbid, and fix it.
