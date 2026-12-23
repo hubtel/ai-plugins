@@ -11,7 +11,7 @@ description: >-
   writes findings to JSON, CSV, and Markdown files in a fixed report format.
 metadata:
   author: "Hubtel Enablement Team"
-  version: "1.3.0"
+  version: "1.4.0"
   date_added: 20-11-2026
   last_updated: 22-12-2026
 ---
@@ -46,6 +46,15 @@ Check whether the clone holds full history: `git rev-parse --is-shallow-reposito
 
 - **Shallow or partial clone:** old file contents are missing. Check only file names, with `git log --no-renames --name-only`. Do not run `git log -p`, `-S`, or `-G`, which download the missing contents one by one. Mark the "Secrets in git history" coverage row `Partially reviewed` and recommend a dedicated secret scanner. Never report the history as free of secrets.
 - **Full clone:** search the contents too, and mark the row by what you searched.
+
+### Leaked secrets
+
+A committed value that looks real, not a placeholder or test value, is a `hardcoded-secret` finding that people must act on quickly. Treat it as working, and never test it.
+
+- **Location:** give the exact file and line of every place it appears, and its fingerprint (see [Redaction](#redaction)). Say so if it is also published, such as in a package.
+- **Fix order:** in `recommended_fix`, say to revoke or replace the secret first, then check its use since the date it was committed, then remove it from the code.
+- **Status:** removing the value does not make it safe, because it still works and stays in git history. Set the finding to `fixed` only when the value is gone from the code and `notes` record that a person confirmed it was revoked. Until then keep it `open`, and note when the value was removed. Never write that confirmation yourself.
+- **Summary:** list every open one under "Revoke now" at the top of `summary.md`.
 
 ## Report files
 
@@ -136,7 +145,7 @@ Before writing, read the previous `findings.json` from the output folder, if the
 - **Severity:** keep the previous `severity`. Change it only when the code, the affected scope, or the evidence has changed, or when it clearly contradicts the [severity table](#severity). Record the change in `notes`, as in `Severity changed from Low to Medium at <revision>: <reason>`.
 - **`fixed`, but the issue is in the code:** set it to `open` and note that it was found again at this revision.
 - **`accepted` or `false-positive`:** these are decisions people made. Keep them, and keep the finding in the output so the decision stays visible. Never set either status yourself.
-- **Previously `open` and not found now:** set `status` to `fixed` only if you checked the previous locations and the control is now in place. Note the revision. If the code was removed or moved out of scope, keep it `open` and say so in `notes`.
+- **Previously `open` and not found now:** for a leaked secret, follow [Leaked secrets](#leaked-secrets). Otherwise set `status` to `fixed` only if you checked the previous locations and the control is now in place. Note the revision. If the code was removed or moved out of scope, keep it `open` and say so in `notes`.
 - **New finding:** `status` is `open`.
 
 ### Reproduction steps
@@ -170,6 +179,9 @@ Findings may be published to a portal, so redact before writing any file.
 
 Revision: {commit SHA} · Branch: {branch} · Run: {ISO 8601 UTC} · Skill: hbtl-project-security-review {version}
 
+## Revoke now
+- {kind of secret} in `{file}` line {line}, starts with `{first 4 characters}` ({id})
+
 ## Counts
 | Severity | Open | Fixed | Accepted | False positive |
 |----------|------|-------|----------|----------------|
@@ -186,7 +198,7 @@ Revision: {commit SHA} · Branch: {branch} · Run: {ISO 8601 UTC} · Skill: hbtl
 - {assumption made instead of asking}
 ```
 
-List coverage by flow or control, and state which remote settings, services, or provider controls were unavailable. In the remediation order, list only `open` findings, in the same order as the report. Mark `Critical` and `High` ones as release blockers. The run time is when the review started, as in `started_at`. If there are no findings, say so and tie that result to the coverage table.
+Leave out "Revoke now" when there are no open leaked secrets. List coverage by flow or control, and state which remote settings, services, or provider controls were unavailable. In the remediation order, list only `open` findings, in the same order as the report. Mark `Critical` and `High` ones as release blockers. The run time is when the review started, as in `started_at`. If there are no findings, say so and tie that result to the coverage table.
 
 ### Finishing the run
 

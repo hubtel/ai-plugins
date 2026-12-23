@@ -66,6 +66,9 @@ Concatenate the rows of every repo's `findings.json`, skipping repos with `statu
 
 Run: {started_at} to {finished_at} · Mode: {subagent | inline} · Skill: hbtl-multi-repo-security-review {version}
 
+## Revoke now
+- {kind of secret} in `{repo}`, `{file}` line {line}, starts with `{first 4 characters}` ({id})
+
 ## This run
 Reviewed {n} · Blocked {n} · Still queued {n} · Unchanged since last scan {n}
 
@@ -83,5 +86,7 @@ Reviewed {n} · Blocked {n} · Still queued {n} · Unchanged since last scan {n}
 ## Assumptions
 - {assumption made instead of asking, including any input that used its default}
 ```
+
+"Revoke now" lists every `open` finding with the category `hardcoded-secret`, from all repos including ones not scanned in this run. Never write the secret itself. Leave the section out when there are none.
 
 Counts are open findings only. If inline mode left repos queued, say how many and that the next run continues with them.

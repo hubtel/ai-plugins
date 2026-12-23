@@ -10,7 +10,7 @@ description: >-
   or refreshing the security findings portal.
 metadata:
   author: "Hubtel Enablement Team"
-  version: "1.2.0"
+  version: "1.3.0"
   date_added: 21-12-2026
   last_updated: 22-12-2026
 ---
@@ -54,7 +54,7 @@ If the results repo cannot be cloned or the Azure DevOps MCP does not respond, s
 ### 2. Inventory
 
 1. With the Azure DevOps MCP, list the repositories in each project in `projects`. Skip disabled, empty, and fork repositories, then apply `include` and `exclude`.
-2. For each remaining repo, get its default branch and the latest commit on that branch.
+2. For each remaining repo, get its default branch and the latest commit on that branch. Use only the entry whose name is exactly `refs/heads/<default branch>`: a lookup for `master` can also return branches such as `master-fix`.
 3. Repos in `state.json` that are no longer in the inventory get `status: removed`. Keep their findings folder.
 
 ### 3. Queue
@@ -84,4 +84,4 @@ After each sub-agent finishes, check that `findings.json` exists in that repo's 
 1. Rebuild the combined `security-review/findings.csv` and `security-review/summary.md` from every repo's `findings.json`, as described in [results repository](references/results-repo.md).
 2. Scan the combined files for anything the redaction rules of `hbtl-project-security-review` forbid, and fix it.
 3. Commit, then push to `results_branch`. If the push is rejected because the branch moved, pull with rebase and push again once. If it still fails, report it; the local commits are the run's record.
-4. Reply with one line: the mode, repos reviewed, repos blocked, repos still queued, and open findings by severity.
+4. Reply with one line: the mode, repos reviewed, repos blocked, repos still queued, and open findings by severity. If the combined summary has a "Revoke now" section, put its items first, one per line, even if the push failed.
