@@ -9,11 +9,12 @@ description: >-
   wallet balances, billing, settlement, or other financial state. Runs
   unattended, so it also suits scheduled or automated scans in the cloud, and
   writes findings to JSON, CSV, and Markdown files in a fixed report format.
+  Can be limited to a focus, such as only hardcoded credentials.
 metadata:
   author: "Hubtel Enablement Team"
-  version: "1.4.0"
+  version: "1.5.0"
   date_added: 20-11-2026
-  last_updated: 22-12-2026
+  last_updated: 24-12-2026
 ---
 
 # Project Security Review (`/hbtl-project-security-review`)
@@ -28,6 +29,26 @@ The review runs end to end without a person present, so it works the same in a c
 - **Read-only.** Do not change source, configuration, or dependencies. Do not commit, push, open pull requests, or post messages unless the request explicitly asks. Write only the files in the output folder.
 - **No live targets.** Do not call deployed services, provider APIs, or production data. MCP servers may be used for read-only lookups of repositories, services, and dependencies.
 - **Finish the run.** If part of the scope cannot be reviewed (a missing submodule, an unreachable MCP server, a missing secret), mark that coverage row `Blocked` with the reason and continue. Write the output files even when there are no findings.
+
+## Focused review
+
+A request can limit the review to a focus, such as "only check for hardcoded credentials" or "only missing login checks on payment routes". Without a focus, review everything and skip this section.
+
+1. **Turn the focus into categories.** Pick every name from [finding categories](references/finding-categories.md) that the request covers, and keep any limit on area, such as payment routes. Do not add categories the request does not cover. If nothing in the list fits, use `other`.
+
+   | Request | Categories |
+   |---------|------------|
+   | Hardcoded credentials | `hardcoded-secret`, `secret-in-client-bundle` |
+   | Broken access control | `missing-authentication`, `missing-ownership-check`, `missing-role-check`, `client-side-enforcement` |
+   | Personal data leaks | `personal-data-exposure`, `sensitive-data-in-logs`, `verbose-error` |
+
+2. **Review only that, but thoroughly.** Search every file in scope, including configuration, tests, scripts, documentation, and pipelines. Skip workflow steps that cannot produce a finding in the focus. All other rules still apply: verifying findings, severity, stable IDs, redaction, and leaked secrets.
+3. **Write to a separate folder:** `focused/<name>/` inside the normal output folder, unless the request names another. `<name>` is a short lowercase name with hyphens, such as `hardcoded-credentials`. If a folder there already has the same focus, reuse its name. Never change the full review's files.
+4. **Record the focus** in `run.focus`: the request in plain words, and the categories. Add a `Focus:` line under the revision line in `summary.md`. Coverage lists only the areas the focus needs.
+5. **Use both earlier reports.** Previous findings are the ones in this focus folder, plus the ones in the full review's `findings.json` that fall within the focus. If an ID is in both, a status set by a person (`accepted` or `false-positive`) wins; otherwise use the more recent run. Leave findings outside the focus out of the report, and never mark them `fixed`.
+6. **Something serious outside the focus:** do not investigate it. Add one line under Assumptions in `summary.md` saying what was noticed and where.
+
+No findings means only that nothing was found within the focus. Say that in `summary.md`, and never describe the project as reviewed or secure.
 
 ## Review workflow
 
@@ -52,6 +73,7 @@ Check whether the clone holds full history: `git rev-parse --is-shallow-reposito
 A committed value that looks real, not a placeholder or test value, is a `hardcoded-secret` finding that people must act on quickly. Treat it as working, and never test it.
 
 - **Location:** give the exact file and line of every place it appears, and its fingerprint (see [Redaction](#redaction)). Say so if it is also published, such as in a package.
+- **Only in git history:** it is still a finding, because everyone with access to the repo can read it. In `locations`, use the path and line from the last commit that contains it. In `detail`, give that commit, the date it was added, and the date it was removed.
 - **Fix order:** in `recommended_fix`, say to revoke or replace the secret first, then check its use since the date it was committed, then remove it from the code.
 - **Status:** removing the value does not make it safe, because it still works and stays in git history. Set the finding to `fixed` only when the value is gone from the code and `notes` record that a person confirmed it was revoked. Until then keep it `open`, and note when the value was removed. Never write that confirmation yourself.
 - **Summary:** list every open one under "Revoke now" at the top of `summary.md`.
@@ -110,7 +132,7 @@ Rate the impact as if the finding is real. Do not lower it because evidence is m
 
 The same issue keeps the same ID across runs, so its status can be tracked. Line numbers move, so do not use them in the ID.
 
-**1. Reuse first.** Read the previous `findings.json` in the output folder. If a previous finding describes the same control failure in the same place, reuse its `id`, `category`, and primary location, even if the rules below would now give something else or the code was renamed or moved. Note a rename or move in `notes`. Do not merge or split findings that already have IDs.
+**1. Reuse first.** Read the previous `findings.json` in the output folder. In a full review, also read any `focused/*/findings.json` inside it, and treat findings that only appear there as previous findings. If a previous finding describes the same control failure in the same place, reuse its `id`, `category`, and primary location, even if the rules below would now give something else or the code was renamed or moved. Note a rename or move in `notes`. Do not merge or split findings that already have IDs.
 
 **2. Otherwise build the key** `<repo_or_service>|<category>|<path>|<symbol>`.
 
@@ -139,7 +161,7 @@ If two new findings produce the same key, combine them into one finding and desc
 
 ### Carrying status between runs
 
-Before writing, read the previous `findings.json` from the output folder, if there is one.
+Before writing, read the previous findings, if there are any. [Reuse first](#stable-ids) and [Focused review](#focused-review) say which files hold them.
 
 - **Same ID found again:** keep the previous `status`. Keep the previous `notes` and add new information after them. Update `title`, `detail`, `locations`, `reproduction_steps`, and `recommended_fix` when the code or evidence has changed.
 - **Severity:** keep the previous `severity`. Change it only when the code, the affected scope, or the evidence has changed, or when it clearly contradicts the [severity table](#severity). Record the change in `notes`, as in `Severity changed from Low to Medium at <revision>: <reason>`.
@@ -178,9 +200,11 @@ Findings may be published to a portal, so redact before writing any file.
 # Security review — {repo}
 
 Revision: {commit SHA} · Branch: {branch} · Run: {ISO 8601 UTC} · Skill: hbtl-project-security-review {version}
+Focus: {request} ({categories}). Nothing else was reviewed.
 
 ## Revoke now
 - {kind of secret} in `{file}` line {line}, starts with `{first 4 characters}` ({id})
+- {kind of secret} in `{file}` line {line} of commit `{short commit}` (removed from the current code), starts with `{first 4 characters}` ({id})
 
 ## Counts
 | Severity | Open | Fixed | Accepted | False positive |
@@ -198,10 +222,11 @@ Revision: {commit SHA} · Branch: {branch} · Run: {ISO 8601 UTC} · Skill: hbtl
 - {assumption made instead of asking}
 ```
 
-Leave out "Revoke now" when there are no open leaked secrets. List coverage by flow or control, and state which remote settings, services, or provider controls were unavailable. In the remediation order, list only `open` findings, in the same order as the report. Mark `Critical` and `High` ones as release blockers. The run time is when the review started, as in `started_at`. If there are no findings, say so and tie that result to the coverage table.
+Leave out "Focus" in a full review, and "Revoke now" when there are no open leaked secrets. List coverage by flow or control, and state which remote settings, services, or provider controls were unavailable. In the remediation order, list only `open` findings, in the same order as the report. Mark `Critical` and `High` ones as release blockers. The run time is when the review started, as in `started_at`. If there are no findings, say so and tie that result to the coverage table.
 
 ### Finishing the run
 
 1. Check that `findings.json` parses, has every required field for each finding, and has unique IDs.
 2. Check that `findings.csv` has one row per finding and the columns above.
 3. Scan the output folder for anything the redaction rules forbid, and fix it.
+4. In a focused review, check that every finding's category is in `run.focus.categories` and that the full review's files have not changed.

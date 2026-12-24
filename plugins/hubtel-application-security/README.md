@@ -60,6 +60,9 @@ from the previous `findings.json`. Set `accepted` or `false-positive` by hand; t
 redacted (no secrets, personal or payment data, or internal hosts) so it can be published. Reproduction steps
 are safe verification steps (code path and local tests with mocks), never exploits against running systems.
 
+**Focused review:** ask for one kind of issue, such as "only check for hardcoded credentials". It reviews only
+that and writes to `.hbtl/security-review/focused/<name>/`, so the full report does not change.
+
 **Triggers (examples):** security review of this repo or PR, scheduled or automated security scan, vulnerability audit, release review, review
 login / MFA / passkeys, check tenant isolation, review payments, payouts, refunds, wallets, or settlement.
 
@@ -88,6 +91,13 @@ Example automation prompt:
 ```text
 /hbtl-multi-repo-security-review projects=Front-End include=Hubtel-Web-Checkout,Checkout-Web
 max_parallel=5 inline_cap=10
+```
+
+To check every repo for one kind of issue, add a `focus`. Results go to `security-review/focused/<name>/`, and the
+full review's findings and state do not change:
+
+```text
+/hbtl-multi-repo-security-review projects=Front-End focus="only hardcoded credentials"
 ```
 
 **Needs in the cloud environment:** network access to `eng-mcp.hbtlstaff.com`, credentials the run can use for

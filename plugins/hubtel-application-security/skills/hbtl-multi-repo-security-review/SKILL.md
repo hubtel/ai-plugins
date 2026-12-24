@@ -7,12 +7,13 @@ description: >-
   reviews each in its own sub-agent (or inline up to a cap when sub-agents are
   unavailable), and stores per-repo and combined findings in a results
   repository. Use for scheduled security scans, security sweeps across repos,
+  one-off checks for a single kind of issue such as hardcoded credentials,
   or refreshing the security findings portal.
 metadata:
   author: "Hubtel Enablement Team"
-  version: "1.3.0"
+  version: "1.4.0"
   date_added: 21-12-2026
-  last_updated: 22-12-2026
+  last_updated: 24-12-2026
 ---
 
 # Multi-repo Security Review (`/hbtl-multi-repo-security-review`)
@@ -38,8 +39,19 @@ Read these from the request. Use the default when one is missing and record it a
 | `results_branch` | Branch of the results repo to read and push. Must not be the default branch. | `users/cursor/findings` |
 | `projects` | Azure DevOps projects to scan | every project the credentials can read |
 | `include` / `exclude` | Repo name patterns to include or skip | include all, exclude none |
+| `focus` | Limit the run to one kind of issue, in plain words, such as `only hardcoded credentials` | none: full review |
 | `max_parallel` | Sub-agents running at the same time | `5` |
 | `inline_cap` | Repos reviewed per run in fallback mode | `10` |
+
+## Focused runs
+
+When `focus` is set, follow the steps under [Run](#run) with these changes. The full review's record must not change, because a narrow check does not show that a repo has been fully reviewed.
+
+- **Settle the focus once.** Before the queue, choose the categories and the short name as described under "Focused review" in `hbtl-project-security-review`. Give every repo the same ones.
+- **Separate results.** Write only under `security-review/focused/<name>/`: each repo's report in `repos/<project>/<repo>/`, and the combined `findings.csv` and `summary.md` next to `repos/`. Do not change `state.json`, `security-review/repos/`, or the main combined files.
+- **Queue.** Queue every repo in the inventory, except those whose `findings.json` in this focus folder already has the same `run.focus` and the latest commit as `run.revision`. This also continues a run that stopped at `inline_cap`. Order: repos with no report in this folder first, then the oldest `run.started_at`.
+- **Blocked repos.** List them with the reason in the focused `summary.md`. They have no report for the latest commit, so the next focused run queues them again.
+- **Final reply.** Start with the focus, and say that nothing else was reviewed.
 
 ## Run
 

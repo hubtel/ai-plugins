@@ -51,6 +51,30 @@
         "scope": {
           "type": "string",
           "description": "What was reviewed, for example the whole repo or a PR."
+        },
+        "focus": {
+          "description": "Only in a focused review. Leave out when everything was reviewed.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "request",
+            "categories"
+          ],
+          "properties": {
+            "request": {
+              "description": "What was asked for, in plain words, including any limit on area.",
+              "type": "string",
+              "minLength": 1
+            },
+            "categories": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/$defs/finding/properties/category"
+              }
+            }
+          }
         }
       }
     },

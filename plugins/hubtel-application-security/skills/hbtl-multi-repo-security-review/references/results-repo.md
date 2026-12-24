@@ -14,7 +14,14 @@ security-review/
       findings.json             # written by hbtl-project-security-review
       findings.csv
       summary.md
+  focused/
+    <name>/                     # one per focus, such as hardcoded-credentials
+      findings.csv              # combined, this focus only
+      summary.md
+      repos/<project>/<repo>/   # same three files as above
 ```
+
+A full review never writes to `focused/`, and a focused run never writes outside its own folder there.
 
 ## state.json
 
@@ -90,3 +97,11 @@ Reviewed {n} · Blocked {n} · Still queued {n} · Unchanged since last scan {n}
 "Revoke now" lists every `open` finding with the category `hardcoded-secret`, from all repos including ones not scanned in this run. Never write the secret itself. Leave the section out when there are none.
 
 Counts are open findings only. If inline mode left repos queued, say how many and that the next run continues with them.
+
+## Focused summary.md
+
+Use the same template, built only from the reports in that focus folder, with these changes:
+
+- Title: `# Focused security check — {name}`.
+- Add this line under the run line: `Focus: {request} ({categories}). Nothing else was reviewed.`
+- "Repositories" lists every repo in the inventory. Use the status `Not checked yet` for repos still queued, so that a missing repo is not mistaken for a clean one.

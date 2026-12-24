@@ -1,6 +1,6 @@
 {
   "name": "hubtel-application-security",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Application security skills for Hubtel apps. Project security review: a read-only review of sessions, permissions, tenancy, and money flows, written to a fixed findings format. Multi-repo security review: scheduled reviews across Azure DevOps repos with one sub-agent per repo. Frontend security: move Next.js and Nuxt frontends to a BFF session model, then plan and apply approved fixes for sign-in, renewal, sign-out, origin checks, CORS, CSP, unauthenticated routes, and hardcoded credentials.",
   "author": {
     "name": "Hubtel Enablement Team",
