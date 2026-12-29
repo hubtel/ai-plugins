@@ -14,7 +14,7 @@ description: >-
   or refreshing the security findings portal.
 metadata:
   author: "Hubtel Enablement Team"
-  version: "1.7.0"
+  version: "1.8.0"
   date_added: 21-12-2026
   last_updated: 29-12-2026
 ---
@@ -74,7 +74,7 @@ If the results repo cannot be cloned or the Azure DevOps MCP does not respond, s
 
 1. With the Azure DevOps MCP, list the repositories in each project in `projects`. Skip disabled, empty, and fork repositories, then apply `include` and `exclude`.
 2. For each remaining repo, get its default branch and the latest commit on that branch. Use only the entry whose name is exactly `refs/heads/<default branch>`: a lookup for `master` can also return branches such as `master-fix`.
-3. Repos in `state.json` that are no longer in the inventory get `status: removed`. Keep their findings folder.
+3. Set `status: removed` only for a repo in `state.json` that Azure DevOps no longer lists or lists as disabled. Check this in the full list of a project you could read, before `include` and `exclude` are applied. A repo that this run's `projects`, `include`, or `exclude` leaves out keeps its status and its findings, and stays in the combined files. Never mark a repo `removed` because a lookup failed. Keep the findings folder of a removed repo.
 
 ### 3. Queue
 
@@ -82,9 +82,11 @@ Queue a repo when any of these is true:
 
 - it has no entry in `state.json`;
 - its latest commit differs from `last_scanned_revision`;
-- its last `status` is `blocked`.
+- its last `status` is `blocked`, or `removed` and it is back in the inventory.
 
 Order the queue: never-scanned repos first, then by oldest `last_scanned_at`. Repos not queued keep their state and findings as they are.
+
+When `related_services` is on, also list the **pending lookups**: repos in the inventory that are not queued, but whose calls were never followed. They do not need a new review, only step 5. See "Pending lookups" in [related services](references/related-services.md#pending-lookups).
 
 ### 4. Review each queued repo
 
@@ -102,13 +104,14 @@ After each sub-agent finishes, check that `findings.json` exists in that repo's 
 
 Skip this step when `related_services` is `off`. Otherwise follow [related services](references/related-services.md):
 
-1. List the services that each reviewed repo calls, from its report and from Datadog.
+1. List the services that each start repo calls, from its report and from Datadog.
 2. Match each service to its repo. Record a service that has no clear match; never guess.
 3. Review up to `max_related` matched repos that are new or have changed, as in step 4. For the others, use their saved reports.
 4. Compare each repo with the services it calls, and update the findings that this changes. This can reopen a finding that a review closed too early.
-5. Write `related-services.json` and `related-services.md` in the results folders of both repos.
+5. Go one call further only when a Critical or High finding cannot be settled without the next service.
+6. Write `related-services.json` and `related-services.md` in the results folders of all the repos compared.
 
-Look one call out only: do not look up the services that a related repo calls. If this step fails, keep the reviews from step 4, record the reason under Assumptions, and continue.
+Otherwise look one call out only: do not look up the services that a related repo calls. If this step fails, keep the reviews from step 4, record the reason under Assumptions, and continue.
 
 ### 6. Combine and push
 
@@ -116,4 +119,4 @@ Look one call out only: do not look up the services that a related repo calls. I
 2. Write `owner.json` for any repo in `state.json` whose folder has none, following [owner](references/owner.md). For a repo that was not reviewed in this run, clone only its history with `git clone --bare --filter=tree:0 --single-branch` to a temporary folder, and delete it afterwards.
 3. Scan the combined files for anything the redaction rules of `hbtl-project-security-review` forbid, and fix it.
 4. Commit, then push to `results_branch`. If the push is rejected because the branch moved, pull with rebase and push again once. If it still fails, report it; the local commits are the run's record.
-5. Reply with one line: the mode, repos reviewed, repos blocked, repos still queued, related repos reviewed, services not matched, and open findings by severity. If the combined summary has a "Revoke now" section, put its items first, one per line, even if the push failed.
+5. Reply with one line: the mode, repos reviewed, repos blocked, repos still queued, related repos reviewed, services not matched, serious questions still open, and open findings by severity. If the combined summary has a "Revoke now" section, put its items first, one per line, even if the push failed.

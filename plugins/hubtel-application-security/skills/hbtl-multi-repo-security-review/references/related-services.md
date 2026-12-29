@@ -2,7 +2,22 @@
 
 Some problems only show when two services are read together. For example, a login page passes requests on without a captcha, and the API behind it has a code limit that can be avoided. Neither report alone shows that login codes can be guessed. These steps find the services a repo calls, review them, and compare the results before the final report is written.
 
-A **start repo** is one reviewed in this run because it was in the queue, or one that `include` names exactly, even if it has not changed. A repo added by these steps is never a start repo, so the search goes one call out and stops. If `inline_cap` left a start repo unreviewed, skip it here.
+A **start repo** is one of these:
+
+- a repo reviewed in this run because it was in the queue;
+- a repo that `include` names exactly, without a wildcard, even if it has not changed;
+- a pending lookup, described next.
+
+A repo added by these steps is never a start repo in the same run, so the search goes one call out and stops. The only exception is a serious question that the next service can answer (section 5). If `inline_cap` left a start repo unreviewed, skip it here.
+
+### Pending lookups
+
+A repo that was reviewed only as a related service is up to date in `state.json`, so the queue skips it and nobody follows its calls. To close that gap, a repo in the inventory with `status: done` is a pending lookup when either is true:
+
+- it has no `related-services.json`, or `services_checked` is `false`;
+- it calls a matched internal service that has no entry in its `compared` list, for example because an earlier run reached `max_related`. Do not count repos on the `exclude` list.
+
+Use its saved report. Do not review it again. Take at most `max_related` pending lookups per run, oldest `last_scanned_at` first, after all the other start repos. Only repos in the inventory count, so `projects` and `include` still decide how far the scans spread.
 
 ## 1. List the calls
 
@@ -49,7 +64,7 @@ Rank the rest, highest first:
 3. holds personal, identity, or credit data;
 4. everything else, most calls first.
 
-Take the first `max_related` repos across the whole run. Review them as in step 4 of the skill, with the same brief, results folder, and `state.json` entry. In inline mode they count towards `inline_cap`. For each repo that is left out, record why.
+Take the first `max_related` repos across the whole run. When `max_related` is 3 or more, keep 2 of those places free for section 5. After section 5, give any unused place to the next repo on this list, and compare it as in section 4. Review them as in step 4 of the skill, with the same brief, results folder, and `state.json` entry. In inline mode they count towards `inline_cap`. For each repo that is left out, record why in `reason`. A later run picks it up as a pending lookup.
 
 ## 4. Compare the services
 
@@ -80,7 +95,32 @@ Finally, update the reports:
 
 After any change, rebuild that repo's `findings.csv` and `summary.md`, and commit with the message `security-review: compare <project>/<repo> with <project>/<repo>`.
 
-## 5. Save the result
+## 5. Go further for a serious question
+
+One call out can stop just before the answer. For example, a booking API lets the caller set a discount and passes it to a billing service. Only the billing service shows whether it checks the discount.
+
+After the comparisons, look at the findings of every start repo and of every repo it has been compared with, in this run or an earlier one. A finding raises a question when **all** of these are true:
+
+- it is `open`, `Critical` or `High`, and classified `potential-vulnerability`;
+- what is still unknown can be read in the code of an internal service that its repo calls. Take the service from `calls`. Settings, gateway rules, and other things outside code do not count;
+- that service has not been compared with this repo yet at the revisions in the reports.
+
+If section 3 already chose the service, give its comparison the question there, and use the places kept free for other questions.
+
+List all the questions before starting any review. Put `Critical` first. When the severity is the same, use the ranking in section 3 for the service that holds the answer. Then work in rounds:
+
+1. **Match** only the services that hold the answers to their repos, as in section 2.
+2. **Review the matched repos at the same time**, as in step 4 of the skill: one sub-agent per repo, at most `max_parallel` at a time. In inline mode, review them one by one. Review only repos that the normal queue rules would queue, in the order of the list. Each one uses one of the `max_related` places, even when it answers several questions. If a report is up to date, use that and no place is used.
+3. **Compare one pair at a time**, after the reviews of this round have finished, because comparisons can change the same reports. Compare the two repos as in section 4, with the finding's repo as the start repo, and give the comparison the question. The answer must come from the code. Update the finding: raise it to `vulnerability` when the code confirms it, or lower the severity when the code shows a control. State in `notes` what was read, with the repo and short revision. If a finding in another repo is linked to this one and depends on the same answer, update it too, by the same rules.
+4. **Start another round** if a service just reviewed has a question of its own that passes the same test.
+
+Stop when no questions are left, or when no places are left. A question also ends when its service is external or has no matched repo. Look up only the services that answer a question, not everything the repo calls. `services_checked` stays `false`, so a later run still follows the rest.
+
+If a finding passes the first test but the service cannot be named, for example because the report has no `calls`, still list it as an open question and write "unknown service".
+
+Every question without an answer goes under "Serious questions still open" in the combined `summary.md`, with the service to scan next and the reason it was not scanned.
+
+## 6. Save the result
 
 Write two files in the results folder of the start repo **and** of each related repo that was compared, so that both teams see the shared problems next to their own findings:
 
@@ -91,7 +131,7 @@ Write two files in the results folder of the start repo **and** of each related 
 |------------------|---------|
 | `repo` | `<project>/<repo>` of the folder the file is in. |
 | `services` | The services this repo calls: `name`, `kind`, matched `repo`, how it was matched, Datadog names, where the call was seen (`sources`), and `purpose`. `reason` says why it has no match or was not reviewed. |
-| `services_checked` | `true` when the repo was a start repo, so its calls were looked up. `false` when it is only here as a related repo; `services` is then empty, which does not mean that it calls nothing. |
+| `services_checked` | `true` when the repo was a start repo, so its calls were looked up. `false` when it is only here as a related repo. `services` then lists only the services looked up to answer a question (section 5), or is empty. It does not mean that the repo calls nothing else. |
 | `called_by` | Repos known to call this one. Others may exist. |
 | `linked_findings` | Groups of two or more findings to read together, with the repo of each. A group appears in the file of every repo it has a finding in. |
 | `compared` | The repos it was compared with, the revision of each side, and when. |
@@ -128,6 +168,6 @@ Updated: {ISO 8601 UTC}
 - {service}: {reason}
 ```
 
-Order the problems by their highest severity, and write "None found." if there are none. In the table, write `Not matched` or `Not reviewed` where that applies, and `Outside Hubtel` for external services. When `services_checked` is `false`, replace the table with "Not looked up yet." and leave out "Not reviewed". Otherwise always keep "Not reviewed", which lists only internal services, and write "None." if it is empty, so a gap is never mistaken for a clean result.
+Order the problems by their highest severity, and write "None found." if there are none. In the table, write `Not matched` or `Not reviewed` where that applies, and `Outside Hubtel` for external services. When `services_checked` is `false`, write "Not looked up yet." in place of the table and leave out "Not reviewed". If `services` lists any, write "Only the services needed to answer a serious question were looked up." and keep the table and "Not reviewed". Otherwise always keep "Not reviewed", which lists only internal services, and write "None." if it is empty, so a gap is never mistaken for a clean result.
 
 The redaction rules apply to both files. Name a service by its service name, not its address. An internal host that has no other name is written as `unnamed service ({what it is used for})`. The name of an external company or its public domain is fine.

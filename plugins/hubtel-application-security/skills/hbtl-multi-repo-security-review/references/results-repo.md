@@ -58,7 +58,7 @@ Must validate against [`assets/state.schema.json`](../assets/state.schema.json).
 
 | Field | Rule |
 |-------|------|
-| `status` | `done` after a successful review, `blocked` after a failed one, `removed` when the repo left the inventory. |
+| `status` | `done` after a successful review, `blocked` after a failed one, `removed` when Azure DevOps no longer lists the repo or lists it as disabled. Never `removed` because the run's inputs left it out. |
 | `last_scanned_revision`, `last_scanned_at` | Change only when a review succeeds. A blocked review leaves them as they were, so the repo is queued again. |
 | `last_attempt_at` | Set on every attempt. |
 | `reason` | One sentence for `blocked` or `removed`; empty for `done`. No secrets. |
@@ -86,7 +86,11 @@ Reviewed {n} ({n} as related services) · Blocked {n} · Still queued {n} · Unc
 - {highest severity}: {title} ({ids}). See [{project}/{repo}](repos/{project}/{repo}/related-services.md).
 
 Services called but not reviewed: {service, called by project/repo; or none}
-Calls not looked up yet: {project/repo list, or none}
+Calls not looked up yet:
+- {project}/{repo}, which calls {internal service names, or "unknown"}
+
+### Serious questions still open
+- {severity}: {id} {title}. Scan next: {project/repo, or service name}. Question: {what its code must show}. Not scanned because {reason}.
 
 ## Open findings
 | Severity | Count |
@@ -105,7 +109,7 @@ Calls not looked up yet: {project/repo list, or none}
 
 "Revoke now" lists every `open` finding with the category `hardcoded-secret`, from all repos including ones not scanned in this run. Never write the secret itself. Leave the section out when there are none.
 
-"Problems that span services" lists each group in `linked_findings` once, highest severity first, with a link to the start repo's file. If there are none, write "None found." Always keep the two lines about gaps; "Calls not looked up yet" lists every repo that has no `related-services.json` or has `services_checked: false`. Leave the whole section out if no repo has the file.
+"Problems that span services" lists each group in `linked_findings` once, highest severity first, with a link to the start repo's file. If there are none, write "None found." Always keep the parts about gaps, and write "None." when one is empty. "Calls not looked up yet" lists every repo that has no `related-services.json` or has `services_checked: false`. Take the service names from `calls` in its `findings.json`, leave out external and infrastructure services and the ones already compared, and write "unknown" if the report has no `calls`. "Serious questions still open" follows section 5 of [related services](related-services.md), for every repo in the results, including ones not scanned in this run. Leave the whole section out if no repo has the file.
 
 Counts are open findings only. If inline mode left repos queued, say how many and that the next run continues with them.
 

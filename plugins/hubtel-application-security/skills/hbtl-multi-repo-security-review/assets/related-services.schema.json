@@ -29,7 +29,7 @@
       "format": "date-time"
     },
     "services_checked": {
-      "description": "False when the services this repo calls were not looked up.",
+      "description": "False when the services this repo calls were not all looked up.",
       "type": "boolean"
     },
     "services": {
@@ -101,7 +101,7 @@
           }
         }
       },
-      "description": "The services this repo calls. Empty when services_checked is false."
+      "description": "The services this repo calls. When services_checked is false, only the ones looked up to answer a serious question."
     },
     "called_by": {
       "type": "array",
