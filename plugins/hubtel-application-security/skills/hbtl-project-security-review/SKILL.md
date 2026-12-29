@@ -1,8 +1,10 @@
 ---
 name: hbtl-project-security-review
 description: >-
-  Conduct a defensive source and configuration security review of a project,
-  service, or pull request. Identify bugs, broken security assumptions, and
+  Conduct a defensive source and configuration security review of one project,
+  service, or pull request, on its own. Does not review the services it calls:
+  for a full scan that includes them, even of a single repo, use
+  hbtl-multi-repo-security-review. Identify bugs, broken security assumptions, and
   combinations of control gaps that could enable abuse. Use for vulnerability audits, release
   reviews, login and session security, MFA and passkeys, authorization and
   tenant isolation, and software that handles payments, payouts, refunds,
@@ -12,7 +14,7 @@ description: >-
   Can be limited to a focus, such as only hardcoded credentials.
 metadata:
   author: "Hubtel Enablement Team"
-  version: "1.6.0"
+  version: "1.8.0"
   date_added: 20-11-2026
   last_updated: 29-12-2026
 ---
@@ -57,16 +59,24 @@ No findings means only that nothing was found within the focus. Say that in `sum
 3. Trace identity and permissions end to end using [application controls](references/application-controls.md). Follow representative paths from session creation and renewal through resource access, sensitive state changes, and revocation. Check each boundary independently.
 4. Inventory every path that can change monetary value, destination, entitlement, or financial state. Use [financial controls](references/financial-controls.md). For each path, record the actor, tenant, entry point, server-side authority, persistence, external side effects, retry behavior, and reconciliation. Trace money flows before declaring broad coverage.
 5. Review misuse cases using [abuse and logic bugs](references/abuse-and-logic-bugs.md). Compare intended behavior with actual code for unauthorized actors, unusual state, and failure paths. Look for security consequences in routine correctness bugs and for control gaps that compound across services.
-6. Verify findings against the real entry point, middleware order, defaults, caller constraints, data model, and runtime dependencies visible in scope. Search for existing controls that could invalidate the finding. Distinguish code-supported findings from hypotheses and gaps that require deployment or provider evidence. Treat scanner output as leads and confirm affected versions and context.
+6. Verify findings against the real entry point, middleware order, defaults, caller constraints, data model, and runtime dependencies visible in scope. Search for existing controls that could invalidate the finding. For every guard, middleware, or filter that several routes rely on, complete the [bypass check](references/application-controls.md#shared-guards) before you rely on it, lower a severity because of it, or mark a finding `fixed`. Distinguish code-supported findings from hypotheses and gaps that require deployment or provider evidence. Treat scanner output as leads and confirm affected versions and context.
 7. Write the report files described below. Group them as described in [Grouping findings](#grouping-findings). Make code changes only if requested.
-8. Check the output (see [Finishing the run](#finishing-the-run)), then reply with one line: the output folder, the number of findings by severity, and the number of coverage rows that are `Blocked`.
+8. Check the output (see [Finishing the run](#finishing-the-run)), then reply with one line: the output folder, the number of findings by severity, and the number of coverage rows that are `Blocked`. In a full review of a repo that calls internal services, add these two lines, unless `hbtl-multi-repo-security-review` started this review:
+
+   ```text
+   Not reviewed: {internal services from `calls`}. This review covers only this repo.
+   Full scan with these services: /hbtl-multi-repo-security-review projects={project} include={repo}
+   ```
 
 ### Secrets in git history
 
 Check whether the clone holds full history: `git rev-parse --is-shallow-repository` and `git config --get remote.origin.partialclonefilter`.
 
 - **Shallow or partial clone:** old file contents are missing. Check only file names, with `git log --no-renames --name-only`. Do not run `git log -p`, `-S`, or `-G`, which download the missing contents one by one. Mark the "Secrets in git history" coverage row `Partially reviewed` and recommend a dedicated secret scanner. Never report the history as free of secrets.
-- **Full clone:** search the contents too, and mark the row by what you searched.
+- **Full clone:** search the contents too. Do this in every full review, and in a focused review for secrets, even when the current files are clean: a removed secret often still works.
+  1. Go through every line that any commit on the branch added, with `git log -p --no-renames --no-ext-diff --unified=0`, leaving out lock files and binary files. Read settings files closely in every version, such as `appsettings*.json`, `.env*`, `*.config`, YAML, and pipeline files. List every key whose name suggests a credential (`key`, `secret`, `password`, `token`, `auth`, `connection`) and that ever had a real-looking value.
+  2. Send the output to a script that prints only the commit, file, line, key name, and first 4 characters. Never let a command print a full line that may hold a secret, not even in an error message or a failed mask. Test the script on a made-up secret first.
+  3. Mark the row `Reviewed` only when every commit was searched. In its notes, give the number of commits searched and what was left out.
 
 ### Leaked secrets
 
@@ -177,7 +187,11 @@ Before writing, read the previous findings, if there are any. [Reuse first](#sta
 - **Severity:** keep the previous `severity`. Change it only when the code, the affected scope, or the evidence has changed, or when it clearly contradicts the [severity table](#severity). Record the change in `notes`, as in `Severity changed from Low to Medium at <revision>: <reason>`.
 - **`fixed`, but the issue is in the code:** set it to `open` and note that it was found again at this revision.
 - **`accepted` or `false-positive`:** these are decisions people made. Keep them, and keep the finding in the output so the decision stays visible. Never set either status yourself.
-- **Previously `open` and not found now:** for a leaked secret, follow [Leaked secrets](#leaked-secrets). Otherwise set `status` to `fixed` only if you checked the previous locations and the control is now in place. Note the revision. If the code was removed or moved out of scope, keep it `open` and say so in `notes`.
+- **Previously `open` and not found now:** for a leaked secret, follow [Leaked secrets](#leaked-secrets). Otherwise check every previous location, and set `status` to `fixed` only in one of these cases. Note the revision and which case applies.
+  - The control is now in place, and you know of no way around it that still reaches the same problem. If this review found a bypass, keep the finding `open`, and give the bypass's finding ID in `notes`. A setting that could switch the control off in a deployment is a finding of its own, and does not keep this one open unless there is evidence that it is off.
+  - The vulnerable code was deleted, and a search of the repo shows that it was not moved, renamed, or replaced by code with the same problem. Search for the route, the function name, and the upstream call or data it used. Judge a replacement by what its server code accepts from any caller, not by what the current page sends: a route that passes the whole request body on still accepts the old fields. Note the commit that deleted it, when the history shows it.
+
+  Keep it `open` and say why in `notes` when the code is still there but was outside this review, when it moved and still has the problem, or when you cannot tell. If the code moved to another repo, keep it `open` and name that repo. A problem that remains in another service is that service's own finding, and does not keep this one open.
 - **New finding:** `status` is `open`.
 
 ### Reproduction steps
@@ -232,7 +246,7 @@ Focus: {request} ({categories}). Nothing else was reviewed.
 - {assumption made instead of asking}
 ```
 
-Leave out "Focus" in a full review, and "Revoke now" when there are no open leaked secrets. List coverage by flow or control, and state which remote settings, services, or provider controls were unavailable. In the remediation order, list only `open` findings, in the same order as the report. Mark `Critical` and `High` ones as release blockers. The run time is when the review started, as in `started_at`. If there are no findings, say so and tie that result to the coverage table.
+Leave out "Focus" in a full review, and "Revoke now" when there are no open leaked secrets. List coverage by flow or control. In a full review, always include the rows "Secrets in git history" and "Ways around shared guards"; for the second, name each guard and the cases tried, or write `Not applicable` if there is none. Also state which remote settings, services, or provider controls were unavailable. In the remediation order, list only `open` findings, in the same order as the report. Mark `Critical` and `High` ones as release blockers. The run time is when the review started, as in `started_at`. If there are no findings, say so and tie that result to the coverage table.
 
 ### Finishing the run
 

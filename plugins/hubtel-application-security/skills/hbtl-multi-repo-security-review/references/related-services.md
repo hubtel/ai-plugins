@@ -66,6 +66,7 @@ Then check each of these questions in the code of both sides, not only in the re
 | Do findings on both sides combine into something worse? | No captcha on one side, and a limit that can be avoided on the other. |
 | Do both sides hold the same secret? | Compare hashes of the values in memory. Never print or save a value or its hash. |
 | Does one side answer what the other listed as evidence needed? | "High if the API has no lockout", and the API's code shows it has none. |
+| Is a finding marked `fixed` still reachable? | The web app's new check can be skipped, and the API behind it has no check of its own. |
 | What can the credential used between them do? | A web app's credential that can also read every customer. |
 
 Finally, update the reports:
@@ -73,7 +74,8 @@ Finally, update the reports:
 - **Severity, classification, and confidence** follow the rules in `hbtl-project-security-review`. Code in the other service counts as evidence. A control seen there can lower a finding, but only if every path to the finding goes through it.
 - **Notes:** add what changed and why, with the other service's repo, short revision, and finding ID.
 - **New finding:** add one only when the problem was missed in the single reviews. Put it in the repo that should have the control, with an ID built by the normal rules.
-- **Do not change** `status`, existing IDs, or findings a person marked `accepted` or `false-positive`.
+- **Reopen a finding closed too early.** Set `status` from `fixed` to `open` when the code of both sides shows that the same problem can still happen, for example because its control can be bypassed or the replacement still accepts the old input. Say why in `notes`, with the evidence from both sides. Never reopen a leaked secret this way, because a person confirmed that one.
+- **Do not change** any other `status`, existing IDs, or findings a person marked `accepted` or `false-positive`. Never set a finding to `fixed` here.
 - **`related_findings`:** list the linked IDs on every finding in the group, in both reports.
 
 After any change, rebuild that repo's `findings.csv` and `summary.md`, and commit with the message `security-review: compare <project>/<repo> with <project>/<repo>`.

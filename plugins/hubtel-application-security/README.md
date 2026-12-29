@@ -12,8 +12,8 @@ with one local commit per stage, and never push or open PRs unless you ask.
 
 | Kind | Name | Pack | Covers |
 |------|------|------|--------|
-| Skill | `hbtl-project-security-review` | `application-security` | Read-only review: identity and sessions, authorization and tenancy, money flows, abuse and logic bugs |
-| Skill | `hbtl-multi-repo-security-review` | `application-security` | Scheduled review across Azure DevOps repos: queues changed repos, one sub-agent per repo, related services, results repository |
+| Skill | `hbtl-project-security-review` | `application-security` | Read-only review of one repo, without the services it calls: identity and sessions, authorization and tenancy, money flows, abuse and logic bugs |
+| Skill | `hbtl-multi-repo-security-review` | `application-security` | Full scan of one or more Azure DevOps repos, including the services they call: queues changed repos, one sub-agent per repo, related services, results repository |
 | Skill | `hbtl-frontend-security` | `application-security` | C1 Sign-in & sessions · C2 Browser request integrity · Exposure (routes, secrets) |
 | MCP server | `hubtel-engineering` (`npx -y @hubtel/engineering-mcp@latest`) | — | `audit_packages`, used before any dependency install |
 | MCP server | `hubtel-azure-devops` (`https://eng-mcp.hbtlstaff.com/azure/mcp`) | — | Lists repositories and their latest commits for `hbtl-multi-repo-security-review` |
@@ -37,12 +37,14 @@ After the marketplace is published, omit `--source` to install from the org cata
 ## Skill: `hbtl-project-security-review`
 
 A defensive source and configuration review of a project, service, or pull request. It's read-only unless you
-ask for changes, and it never probes live targets or makes real transactions.
+ask for changes, and it never probes live targets or makes real transactions. It does not review the services the
+project calls: it lists them at the end. For a full scan that includes them, use `hbtl-multi-repo-security-review`.
 
 - Maps entry points and trust boundaries: browser and BFF code, APIs, workers, queues, webhooks, admin tools.
 - Traces identity, sessions, and permissions end to end, including tenant isolation.
 - Inventories every path that changes money or financial state: server authority over amounts, idempotency
   and retries, webhooks, ledgers, and reconciliation.
+- Checks for ways around shared guards, and searches old commits for leaked secrets.
 - Looks for abuse cases and logic bugs, including control gaps that compound across services.
 
 It runs unattended, so the same skill works in a conversation and in a scheduled cloud run such as a Cursor
@@ -70,15 +72,15 @@ login / MFA / passkeys, check tenant isolation, review payments, payouts, refund
 
 ## Skill: `hbtl-multi-repo-security-review`
 
-Runs `hbtl-project-security-review` across many Azure DevOps repositories in one unattended run, for example a
-scheduled Cursor Automation.
+The full scan: runs `hbtl-project-security-review` on one or more Azure DevOps repositories and on the services they
+call, in one unattended run, for example a scheduled Cursor Automation. Use it for a single repo too.
 
 1. Clones the **results repository** (`results_repo`, default `Front-End/Vulnerability-Findings`) that stores every repo's findings and a `state.json` of what was scanned at
    which revision.
 2. Lists repositories through the `hubtel-azure-devops` MCP and queues those with new commits since their last
    scan, never-scanned and blocked repos first.
 3. Reviews each queued repo in its **own sub-agent** (up to `max_parallel` at once, default 5). Each sub-agent
-   makes a partial clone (`--filter=blob:none`), runs the review into the repo's folder in the results
+   clones the repo with its full history, to find secrets in old commits, runs the review into the repo's folder in the results
    repository, and deletes the clone. **Fallback:** without sub-agents, it reviews repos inline, up to
    `inline_cap` per run (default 10), and the next run continues the queue.
 4. Finds the services those repos call (from the code, and from Datadog when its MCP is connected), matches each

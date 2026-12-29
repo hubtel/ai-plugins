@@ -14,6 +14,7 @@ Pick the category of the control that failed, not of the impact. When more than 
 | The caller is verified, but not matched to the record | `missing-ownership-check` |
 | The browser asks for OTP or approval, but the server does not require it | `client-side-enforcement` |
 | OTP can be guessed or requested without limits | `weak-otp-or-mfa`, not `missing-rate-limit` |
+| A shared guard lets through a request that it does not recognise | `fail-open`, with the guard as the primary location |
 | Both the amount and the destination are trusted from the client | Two findings, one for each category |
 | A redirect target is untrusted | `open-redirect`, or `cross-site-scripting` only if the code shows that script can run |
 | Personal data is put in a URL path or query | `sensitive-data-in-logs` |

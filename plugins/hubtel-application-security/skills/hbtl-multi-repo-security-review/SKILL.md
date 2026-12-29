@@ -1,8 +1,9 @@
 ---
 name: hbtl-multi-repo-security-review
 description: >-
-  Run hbtl-project-security-review across many Azure DevOps repositories in one
-  unattended run, such as a scheduled Cursor Automation. Lists repos through the
+  Full security scan of one or more Azure DevOps repositories, including the
+  services they call. Use it even for a single repo. Runs unattended, such as in
+  a scheduled Cursor Automation, with hbtl-project-security-review for each repo. Lists repos through the
   Azure DevOps MCP, queues the ones with new commits since their last scan,
   reviews each in its own sub-agent (or inline up to a cap when sub-agents are
   unavailable), then finds the services those repos call, using code and
@@ -13,7 +14,7 @@ description: >-
   or refreshing the security findings portal.
 metadata:
   author: "Hubtel Enablement Team"
-  version: "1.6.0"
+  version: "1.7.0"
   date_added: 21-12-2026
   last_updated: 29-12-2026
 ---
@@ -104,7 +105,7 @@ Skip this step when `related_services` is `off`. Otherwise follow [related servi
 1. List the services that each reviewed repo calls, from its report and from Datadog.
 2. Match each service to its repo. Record a service that has no clear match; never guess.
 3. Review up to `max_related` matched repos that are new or have changed, as in step 4. For the others, use their saved reports.
-4. Compare each repo with the services it calls, and update the findings that this changes.
+4. Compare each repo with the services it calls, and update the findings that this changes. This can reopen a finding that a review closed too early.
 5. Write `related-services.json` and `related-services.md` in the results folders of both repos.
 
 Look one call out only: do not look up the services that a related repo calls. If this step fails, keep the reviews from step 4, record the reason under Assumptions, and continue.

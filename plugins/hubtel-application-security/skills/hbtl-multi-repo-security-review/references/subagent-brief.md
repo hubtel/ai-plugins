@@ -13,8 +13,11 @@ Output folder: {results_checkout}/security-review/repos/{project}/{repo}
 Focused reports, read only: {results_checkout}/security-review/focused/*/repos/{project}/{repo}/findings.json
 Focus: {none, or the request and its categories}
 
-1. Clone into a new temporary folder with all commits, but old file contents left out:
-     git clone --filter=blob:none --single-branch --branch {default_branch} {clone_url} <tmp>
+1. Clone into a new temporary folder with full history, so that the review can
+   search old file contents for secrets:
+     git clone --single-branch --branch {default_branch} {clone_url} <tmp>
+   If that fails or takes more than 10 minutes, delete it and clone again with
+   --filter=blob:none. The review then marks git history `Partially reviewed`.
    Then check out {revision}. Use the git credentials the environment provides;
    never print a token or put one in a URL you log or write.
 2. Run /hbtl-project-security-review on the clone, reviewing the whole repository,
@@ -43,7 +46,7 @@ Focus: {none, or the request and its categories}
 - Leave out the `Focused reports` line and step 4.
 - Output folder: `{results_checkout}/security-review/focused/{name}/repos/{project}/{repo}`.
 - Add this line under it: `Full review's report, read only: {results_checkout}/security-review/repos/{project}/{repo}/findings.json`. It may not exist.
-- If the categories include `hardcoded-secret`, leave out `--filter=blob:none` in step 1, so the review can also search old file contents for secrets. If that clone fails or is too large, use the filtered one; the review then marks git history `Partially reviewed`.
+- If the categories do not include `hardcoded-secret`, add `--filter=blob:none` to the clone in step 1, because old file contents are not needed.
 
 The orchestrator trusts the files, not the reply: it checks that `findings.json` exists in the output folder and that `run.revision` matches before recording the repo as `done`.
 
@@ -62,8 +65,8 @@ Rules: section 4 of {path to references/related-services.md}, and the severity,
 stable ID, redaction, and report file rules in {path to hbtl-project-security-review/SKILL.md}
 
 1. Clone each repository into a new temporary folder and check out the revision
-   given, as in the review brief. If a finding on both sides is a hardcoded-secret,
-   leave out --filter=blob:none, so that the values can be compared.
+   given, as in the review brief. Add --filter=blob:none, unless a finding on both
+   sides is a hardcoded-secret and the values must be compared.
 2. Read each repository's findings.json in
    {results_checkout}/security-review/repos/<project>/<repo>/, including `calls`,
    and any focused reports for the same repository.
@@ -80,4 +83,4 @@ stable ID, redaction, and report file rules in {path to hbtl-project-security-re
    If it failed, set status to "blocked" and add "reason": "<one sentence, no secrets>".
 ```
 
-Before recording the result, the orchestrator checks that every ID in the reply exists in the reports, that no ID or `status` changed, and that both sides list each other in `related_findings`. If a check fails, it restores those reports from the last local commit and records the comparison as not done under Assumptions in the combined `summary.md`.
+Before recording the result, the orchestrator checks that every ID in the reply exists in the reports, that no ID changed, that the only `status` changes are from `fixed` to `open` with the reason in `notes` and an entry in `changed`, and that both sides list each other in `related_findings`. If a check fails, it restores those reports from the last local commit and records the comparison as not done under Assumptions in the combined `summary.md`.
