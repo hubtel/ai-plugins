@@ -1,0 +1,14 @@
+---
+description: Enforce Aqua CLI and Gitleaks pre-push secret scanning before pushing code
+alwaysApply: true
+---
+
+# Require Aqua CLI & Gitleaks Secret Scanning
+
+Every Hubtel repository relies on **Aqua CLI** (`aqua setup`) and the **Gitleaks pre-push hook** (`~/.hubtel-aqua/git-hooks/pre-push`) to block secrets before they leave the developer's machine.
+
+## Mandatory Rules
+
+1. **Require Aqua + Gitleaks setup** — Before running `git push` (or when onboarding a repo), verify `aqua`, `gitleaks`, and `git config --get core.hooksPath` (`~/.hubtel-aqua/git-hooks`) are configured. If the repository sets its own hooks path (e.g. Husky), the Aqua hook does not run: scan with `/gitleaks-check` before pushing. If missing or outdated, stop and tell the engineer to run `npm install -g @hubtel/aqua-cli@latest && aqua setup`.
+2. **Never bypass Gitleaks** — Do **not** pass `--no-verify` to `git push` to skip the Gitleaks pre-push hook unless the engineer explicitly instructs you to for a verified exception.
+3. **Remediate, don't mask** — If Gitleaks blocks a push or PR build, load the `hbtl-gitleaks-guard` skill and warn the engineer to rotate any real credential, move it to configuration/secret storage, and, once they agree, remove it from the branch's commit history (amend/rebase). Never echo raw secrets in chat or logs.
