@@ -14,7 +14,7 @@ description: >-
   or refreshing the security findings portal.
 metadata:
   author: "Hubtel Enablement Team"
-  version: "1.8.0"
+  version: "1.8.1"
   date_added: 21-12-2026
   last_updated: 29-12-2026
 ---
@@ -92,7 +92,7 @@ When `related_services` is on, also list the **pending lookups**: repos in the i
 
 Each repo's results go to `security-review/repos/<project>/<repo>/` in the results checkout. That folder holds the previous `findings.json`, which the review reads to keep IDs and carry status forward. If `state.json` has a `last_scanned_revision` for a repo but that file is missing or does not parse, do not review it: mark it `blocked` with that reason, because a review without it can give known issues new IDs.
 
-**Sub-agent mode.** Start one sub-agent per repo, at most `max_parallel` at a time, with the brief in [sub-agent brief](references/subagent-brief.md). Do not read the repo's code or findings into your own context; keep only the one-line result each sub-agent returns.
+**Sub-agent mode.** Start one sub-agent per repo, at most `max_parallel` at a time, with the brief in [sub-agent brief](references/subagent-brief.md). Do not read the repo's code or findings into your own context; keep only the one-line result each sub-agent returns. Step 5 needs a little more, and [related services](references/related-services.md#what-the-orchestrator-reads) says exactly what.
 
 After each sub-agent finishes, check that `findings.json` exists in that repo's folder and has `run.revision` equal to the revision you queued. If a sub-agent could not start, or its files are not visible in your results checkout, switch to inline mode for the rest of the queue and record why.
 
@@ -119,4 +119,4 @@ Otherwise look one call out only: do not look up the services that a related rep
 2. Write `owner.json` for any repo in `state.json` whose folder has none, following [owner](references/owner.md). For a repo that was not reviewed in this run, clone only its history with `git clone --bare --filter=tree:0 --single-branch` to a temporary folder, and delete it afterwards.
 3. Scan the combined files for anything the redaction rules of `hbtl-project-security-review` forbid, and fix it.
 4. Commit, then push to `results_branch`. If the push is rejected because the branch moved, pull with rebase and push again once. If it still fails, report it; the local commits are the run's record.
-5. Reply with one line: the mode, repos reviewed, repos blocked, repos still queued, related repos reviewed, services not matched, serious questions still open, and open findings by severity. If the combined summary has a "Revoke now" section, put its items first, one per line, even if the push failed.
+5. Reply with one line: the mode, repos reviewed, repos blocked, repos still queued, related repos reviewed, services not matched, serious questions still open, and open findings by severity. If the combined summary has a "Revoke now" section, put its items first, even if the push failed: one line per finding, not per location, with the kind of secret, the repo, the number of places, the first 4 characters of each value, and the ID. Then point to `security-review/summary.md`, which lists every place. If the push failed, say that the list is not saved and give the places in the reply instead.

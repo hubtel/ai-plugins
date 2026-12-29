@@ -19,6 +19,15 @@ A repo that was reviewed only as a related service is up to date in `state.json`
 
 Use its saved report. Do not review it again. Take at most `max_related` pending lookups per run, oldest `last_scanned_at` first, after all the other start repos. Only repos in the inventory count, so `projects` and `include` still decide how far the scans spread.
 
+### What the orchestrator reads
+
+In sub-agent mode, sub-agents do all the reading of code, in this step too. From a `findings.json`, the orchestrator reads only:
+
+- `calls`, and `run.revision`;
+- the ID, severity, classification, title, and `notes` of findings that are `open`, `Critical` or `High`, and `potential-vulnerability`, to find the questions in section 5.
+
+It gives every comparison, including those in section 5, to a sub-agent with the [comparison brief](subagent-brief.md#comparison-brief), one at a time. It does not search code itself, except with the Azure DevOps code search to match a service to its repo. In inline mode, do the same steps yourself.
+
 ## 1. List the calls
 
 For each start repo, collect the services it calls directly:

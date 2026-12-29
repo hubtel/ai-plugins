@@ -107,7 +107,7 @@ Calls not looked up yet:
 - {assumption made instead of asking, including any input that used its default}
 ```
 
-"Revoke now" lists every `open` finding with the category `hardcoded-secret`, from all repos including ones not scanned in this run. Never write the secret itself. Leave the section out when there are none.
+"Revoke now" lists every `open` finding with the category `hardcoded-secret`, from all repos including ones not scanned in this run. Never write the secret itself. List every place here, because the reply gives only one line per finding. Leave the section out when there are none.
 
 "Problems that span services" lists each group in `linked_findings` once, highest severity first, with a link to the start repo's file. If there are none, write "None found." Always keep the parts about gaps, and write "None." when one is empty. "Calls not looked up yet" lists every repo that has no `related-services.json` or has `services_checked: false`. Take the service names from `calls` in its `findings.json`, leave out external and infrastructure services and the ones already compared, and write "unknown" if the report has no `calls`. "Serious questions still open" follows section 5 of [related services](related-services.md), for every repo in the results, including ones not scanned in this run. Leave the whole section out if no repo has the file.
 
