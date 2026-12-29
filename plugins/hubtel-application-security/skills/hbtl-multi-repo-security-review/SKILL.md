@@ -5,27 +5,29 @@ description: >-
   unattended run, such as a scheduled Cursor Automation. Lists repos through the
   Azure DevOps MCP, queues the ones with new commits since their last scan,
   reviews each in its own sub-agent (or inline up to a cap when sub-agents are
-  unavailable), and stores per-repo and combined findings in a results
-  repository. Use for scheduled security scans, security sweeps across repos,
-  one-off checks for a single kind of issue such as hardcoded credentials,
+  unavailable), then finds the services those repos call, using code and
+  Datadog, reviews them, and links findings that span services. Stores per-repo
+  and combined findings in a results repository. Use for scheduled security
+  scans, security sweeps across repos, scanning a repo together with its related
+  services, one-off checks for a single kind of issue such as hardcoded credentials,
   or refreshing the security findings portal.
 metadata:
   author: "Hubtel Enablement Team"
-  version: "1.4.0"
+  version: "1.5.0"
   date_added: 21-12-2026
-  last_updated: 24-12-2026
+  last_updated: 29-12-2026
 ---
 
 # Multi-repo Security Review (`/hbtl-multi-repo-security-review`)
 
-Orchestrate security reviews across repositories. Each repository is reviewed by [`hbtl-project-security-review`](../hbtl-project-security-review/SKILL.md), which defines the report format, stable IDs, status carry-over, safe reproduction steps, and redaction. This skill decides which repos to review, runs the reviews, and stores the results. It never reads application code itself.
+Orchestrate security reviews across repositories. Each repository is reviewed by [`hbtl-project-security-review`](../hbtl-project-security-review/SKILL.md), which defines the report format, stable IDs, status carry-over, safe reproduction steps, and redaction. This skill decides which repos to review, runs the reviews, and stores the results. It does not read application code itself, except in inline mode.
 
 ## Rules
 
 - **Unattended.** Do not stop to ask questions. Record assumptions in the combined `summary.md`.
 - **Scanned repos are read-only.** Clone them to a temporary folder, never change, commit to, or push to them, and delete each clone when its review ends.
 - **The results repository is the only place you write and push.** Push only to `results_branch`. Never push to the results repo's default branch (`master` or `main`) or any other branch, and never force-push.
-- **No live targets.** Use the Azure DevOps MCP only for read-only lookups. Do not call deployed services.
+- **No live targets.** Use the Azure DevOps, Datadog, and CCI MCPs only for read-only lookups. Do not call deployed services.
 - **Credentials.** Use the git and MCP credentials the environment provides. Never print tokens, and never write a URL that contains a token to any file, log, or commit.
 - **Keep going.** A repo that fails is recorded as `blocked` with the reason and retried on the next run. Only stop the whole run for the preflight failures listed below.
 
@@ -39,6 +41,8 @@ Read these from the request. Use the default when one is missing and record it a
 | `results_branch` | Branch of the results repo to read and push. Must not be the default branch. | `users/cursor/findings` |
 | `projects` | Azure DevOps projects to scan | every project the credentials can read |
 | `include` / `exclude` | Repo name patterns to include or skip | include all, exclude none |
+| `related_services` | `on` or `off`. When on, also review the services that the reviewed repos call, and compare the results. | `on` |
+| `max_related` | Related repos reviewed per run, in addition to the queue | `5` |
 | `focus` | Limit the run to one kind of issue, in plain words, such as `only hardcoded credentials` | none: full review |
 | `max_parallel` | Sub-agents running at the same time | `5` |
 | `inline_cap` | Repos reviewed per run in fallback mode | `10` |
@@ -51,6 +55,8 @@ When `focus` is set, follow the steps under [Run](#run) with these changes. The 
 - **Separate results.** Write only under `security-review/focused/<name>/`: each repo's report in `repos/<project>/<repo>/`, and the combined `findings.csv` and `summary.md` next to `repos/`. Do not change `state.json`, `security-review/repos/`, or the main combined files.
 - **Queue.** Queue every repo in the inventory, except those whose `findings.json` in this focus folder already has the same `run.focus` and the latest commit as `run.revision`. This also continues a run that stopped at `inline_cap`. Order: repos with no report in this folder first, then the oldest `run.started_at`.
 - **Blocked repos.** List them with the reason in the focused `summary.md`. They have no report for the latest commit, so the next focused run queues them again.
+- **Owners.** Do not change `owners.json`.
+- **Related services.** Skip step 5. A focused run reviews only the repos in the inventory.
 - **Final reply.** Start with the focus, and say that nothing else was reviewed.
 
 ## Run
@@ -89,11 +95,24 @@ After each sub-agent finishes, check that `findings.json` exists in that repo's 
 
 **Inline mode.** Review repos one at a time by following the same brief yourself, up to `inline_cap` repos. After each repo, keep only its one-line result before starting the next. Leave the rest of the queue for the next run.
 
-**After each repo, in both modes:** update its entry in `state.json` (see [results repository](references/results-repo.md)) and commit the results checkout locally with the message `security-review: <project>/<repo> at <short revision>`. A failed or timed-out review gets `status: blocked` with the reason.
+**After each repo, in both modes:** update its entry in `state.json` (see [results repository](references/results-repo.md)) and commit the results checkout locally with the message `security-review: <project>/<repo> at <short revision>`. Also update its entry in `owners.json` with the contacts the review returned, as described in [owners](references/owners.md). A failed or timed-out review gets `status: blocked` with the reason.
 
-### 5. Combine and push
+### 5. Related services
+
+Skip this step when `related_services` is `off`. Otherwise follow [related services](references/related-services.md):
+
+1. List the services that each reviewed repo calls, from its report and from Datadog.
+2. Match each service to its repo. Record a service that has no clear match; never guess.
+3. Review up to `max_related` matched repos that are new or have changed, as in step 4. For the others, use their saved reports.
+4. Compare each repo with the services it calls, and update the findings that this changes.
+5. Write `related-services.json` and `related-services.md`.
+
+Look one call out only: do not look up the services that a related repo calls. If this step fails, keep the reviews from step 4, record the reason under Assumptions, and continue.
+
+### 6. Combine and push
 
 1. Rebuild the combined `security-review/findings.csv` and `security-review/summary.md` from every repo's `findings.json`, as described in [results repository](references/results-repo.md).
-2. Scan the combined files for anything the redaction rules of `hbtl-project-security-review` forbid, and fix it.
-3. Commit, then push to `results_branch`. If the push is rejected because the branch moved, pull with rebase and push again once. If it still fails, report it; the local commits are the run's record.
-4. Reply with one line: the mode, repos reviewed, repos blocked, repos still queued, and open findings by severity. If the combined summary has a "Revoke now" section, put its items first, one per line, even if the push failed.
+2. Add an entry to `owners.json` for any repo in `state.json` that has none, following [owners](references/owners.md). For a repo that was not reviewed in this run, clone only its history with `git clone --bare --filter=tree:0 --single-branch` to a temporary folder, and delete it afterwards.
+3. Scan the combined files for anything the redaction rules of `hbtl-project-security-review` forbid, and fix it.
+4. Commit, then push to `results_branch`. If the push is rejected because the branch moved, pull with rebase and push again once. If it still fails, report it; the local commits are the run's record.
+5. Reply with one line: the mode, repos reviewed, repos blocked, repos still queued, related repos reviewed, services not matched, and open findings by severity. If the combined summary has a "Revoke now" section, put its items first, one per line, even if the push failed.

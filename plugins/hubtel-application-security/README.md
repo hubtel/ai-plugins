@@ -13,7 +13,7 @@ with one local commit per stage, and never push or open PRs unless you ask.
 | Kind | Name | Pack | Covers |
 |------|------|------|--------|
 | Skill | `hbtl-project-security-review` | `application-security` | Read-only review: identity and sessions, authorization and tenancy, money flows, abuse and logic bugs |
-| Skill | `hbtl-multi-repo-security-review` | `application-security` | Scheduled review across Azure DevOps repos: queues changed repos, one sub-agent per repo, results repository |
+| Skill | `hbtl-multi-repo-security-review` | `application-security` | Scheduled review across Azure DevOps repos: queues changed repos, one sub-agent per repo, related services, results repository |
 | Skill | `hbtl-frontend-security` | `application-security` | C1 Sign-in & sessions · C2 Browser request integrity · Exposure (routes, secrets) |
 | MCP server | `hubtel-engineering` (`npx -y @hubtel/engineering-mcp@latest`) | — | `audit_packages`, used before any dependency install |
 | MCP server | `hubtel-azure-devops` (`https://eng-mcp.hbtlstaff.com/azure/mcp`) | — | Lists repositories and their latest commits for `hbtl-multi-repo-security-review` |
@@ -81,7 +81,13 @@ scheduled Cursor Automation.
    makes a partial clone (`--filter=blob:none`), runs the review into the repo's folder in the results
    repository, and deletes the clone. **Fallback:** without sub-agents, it reviews repos inline, up to
    `inline_cap` per run (default 10), and the next run continues the queue.
-4. Commits after each repo, rebuilds a combined `findings.csv` and `summary.md`, and pushes to the
+4. Finds the services those repos call (from the code, and from Datadog when its MCP is connected), matches each
+   to its repo, and reviews up to `max_related` of them (default 5). It then compares the two sides, links findings
+   that are worse together, and writes a service map to `related-services.md`. It looks one call out only, and lists
+   every service it could not match or review. Turn it off with `related_services=off`.
+5. Suggests who to contact about each repo, from its recent git history, in `owners.json`. A person confirms or
+   corrects it, and later runs keep that answer. Names and emails are kept out of every other file.
+6. Commits after each repo, rebuilds a combined `findings.csv` and `summary.md`, and pushes to the
    `users/cursor/findings` branch of the results repository (created from the default branch on the first run).
    It never pushes to the results repo's default branch, never force-pushes, and never changes or pushes the
    scanned repos.
@@ -93,6 +99,12 @@ Example automation prompt:
 max_parallel=5 inline_cap=10
 ```
 
+To scan one app together with the services it calls:
+
+```text
+/hbtl-multi-repo-security-review projects=Front-End include=Hubtel-Authentication max_related=5
+```
+
 To check every repo for one kind of issue, add a `focus`. Results go to `security-review/focused/<name>/`, and the
 full review's findings and state do not change:
 
@@ -102,7 +114,8 @@ full review's findings and state do not change:
 
 **Needs in the cloud environment:** network access to `eng-mcp.hbtlstaff.com`, credentials the run can use for
 the Azure DevOps MCP, and a dedicated service identity with Read on the scanned repos and Contribute on the
-results repository, limited by branch permissions to `users/cursor/findings`.
+results repository, limited by branch permissions to `users/cursor/findings`. Related services also need Read on the
+projects that hold them. A read-only Datadog MCP is optional and is not installed by this plugin.
 
 ---
 

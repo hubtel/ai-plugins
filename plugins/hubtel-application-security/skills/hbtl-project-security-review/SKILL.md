@@ -12,9 +12,9 @@ description: >-
   Can be limited to a focus, such as only hardcoded credentials.
 metadata:
   author: "Hubtel Enablement Team"
-  version: "1.5.0"
+  version: "1.6.0"
   date_added: 20-11-2026
-  last_updated: 24-12-2026
+  last_updated: 29-12-2026
 ---
 
 # Project Security Review (`/hbtl-project-security-review`)
@@ -108,9 +108,19 @@ Every finding has exactly these report fields, in this order. Do not add risk, r
 | `status` | `open`, `fixed`, `accepted`, or `false-positive`. See [Carrying status between runs](#carrying-status-between-runs). |
 | `notes` | Assumptions, evidence still needed, related finding IDs, and status history. Empty string when there is nothing to note. |
 
-Each finding in `findings.json` also has two fields that are not CSV columns. `category` is one name from [finding categories](references/finding-categories.md) and is part of the stable ID. `locations` lists the files and lines the finding rests on, primary location first, each with `path` (relative to the repo root), `line`, and `symbol` (the enclosing function, method, route, or class). Owner lookup uses `locations`. The CSV leaves them out because `detail` already cites them.
+Each finding in `findings.json` also has fields that are not CSV columns. `category` is one name from [finding categories](references/finding-categories.md) and is part of the stable ID. `locations` lists the files and lines the finding rests on, primary location first, each with `path` (relative to the repo root), `line`, and `symbol` (the enclosing function, method, route, or class). Owner lookup uses `locations`. The CSV leaves them out because `detail` already cites them. `related_findings` is optional: it lists the IDs of findings, in this or another repo, that should be read together with this one. `hbtl-multi-repo-security-review` fills it in for other repos. Keep the IDs that are already there.
 
 Order findings by severity, then by confidence, then by `id`.
+
+### Calls to other services
+
+In a full review of a repo, list in `calls` every other service the code calls directly, including through queues and callbacks. This lets `hbtl-multi-repo-security-review` find and compare related services. Write an empty list if there are none. Leave `calls` out of a focused review.
+
+- `service`: the name the code or configuration gives it. Never write an internal address. If the address comes only from a setting, name the service by what it is used for and give the setting in `setting`.
+- `kind`: `http`, `queue`, `database`, or `other`. List a database, cache, or broker only when other services also use the same data.
+- `purpose`: a few words, such as "sends and checks one-time codes".
+- `auth`: how the call proves who is calling, such as "one shared Basic credential", or "none". Never the value.
+- `locations`: where the call is made, in the same form as in a finding. For a shared helper, give the helper.
 
 ### Severity
 
@@ -132,7 +142,7 @@ Rate the impact as if the finding is real. Do not lower it because evidence is m
 
 The same issue keeps the same ID across runs, so its status can be tracked. Line numbers move, so do not use them in the ID.
 
-**1. Reuse first.** Read the previous `findings.json` in the output folder. In a full review, also read any `focused/*/findings.json` inside it, and treat findings that only appear there as previous findings. If a previous finding describes the same control failure in the same place, reuse its `id`, `category`, and primary location, even if the rules below would now give something else or the code was renamed or moved. Note a rename or move in `notes`. Do not merge or split findings that already have IDs.
+**1. Reuse first.** Read the previous `findings.json` in the output folder. In a full review, also read any `focused/*/findings.json` inside it and any focused reports the request names, and treat findings that only appear there as previous findings. If a previous finding describes the same control failure in the same place, reuse its `id`, `category`, and primary location, even if the rules below would now give something else or the code was renamed or moved. Note a rename or move in `notes`. Do not merge or split findings that already have IDs.
 
 **2. Otherwise build the key** `<repo_or_service>|<category>|<path>|<symbol>`.
 
@@ -226,7 +236,7 @@ Leave out "Focus" in a full review, and "Revoke now" when there are no open leak
 
 ### Finishing the run
 
-1. Check that `findings.json` parses, has every required field for each finding, and has unique IDs.
+1. Check that `findings.json` parses, has every required field for each finding, and has unique IDs. In a full review, check that `calls` is there.
 2. Check that `findings.csv` has one row per finding and the columns above.
 3. Scan the output folder for anything the redaction rules forbid, and fix it.
 4. In a focused review, check that every finding's category is in `run.focus.categories` and that the full review's files have not changed.

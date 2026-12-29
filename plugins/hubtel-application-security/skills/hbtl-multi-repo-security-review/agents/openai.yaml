@@ -2,7 +2,7 @@ interface:
   display_name: Hubtel Multi-repo Security Review
   short_description: Scheduled security review across Azure DevOps repos
   default_prompt: Use $hbtl-multi-repo-security-review to review every changed
-    repository and update the security findings in the results repository.
+    repository and the services it calls, and update the security findings in the results repository.
   icon_small: assets/icon.svg
   icon_large: assets/icon.svg
 policy:

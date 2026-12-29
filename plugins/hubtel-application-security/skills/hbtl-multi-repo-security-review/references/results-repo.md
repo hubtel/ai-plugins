@@ -9,6 +9,9 @@ security-review/
   state.json                    # one entry per repository; see below
   findings.csv                  # combined findings from every repo
   summary.md                    # combined summary of the latest run
+  owners.json                   # who to contact about each repo; see owners.md
+  related-services.json         # which repo calls which service, and linked findings
+  related-services.md           # the same, for people
   repos/
     <project>/<repo>/
       findings.json             # written by hbtl-project-security-review
@@ -77,7 +80,12 @@ Run: {started_at} to {finished_at} · Mode: {subagent | inline} · Skill: hbtl-m
 - {kind of secret} in `{repo}`, `{file}` line {line}, starts with `{first 4 characters}` ({id})
 
 ## This run
-Reviewed {n} · Blocked {n} · Still queued {n} · Unchanged since last scan {n}
+Reviewed {n} ({n} as related services) · Blocked {n} · Still queued {n} · Unchanged since last scan {n}
+
+## Problems that span services
+- {highest severity}: {title} ({ids}). See [related services](related-services.md).
+
+Services called but not reviewed: {n}. See [related services](related-services.md).
 
 ## Open findings
 | Severity | Count |
@@ -96,6 +104,8 @@ Reviewed {n} · Blocked {n} · Still queued {n} · Unchanged since last scan {n}
 
 "Revoke now" lists every `open` finding with the category `hardcoded-secret`, from all repos including ones not scanned in this run. Never write the secret itself. Leave the section out when there are none.
 
+"Problems that span services" lists the `linked_findings` in `related-services.json`, highest severity first. If there are none, write "None found." Keep the line about services not reviewed. Leave the whole section out if `related-services.json` does not exist.
+
 Counts are open findings only. If inline mode left repos queued, say how many and that the next run continues with them.
 
 ## Focused summary.md
@@ -104,4 +114,5 @@ Use the same template, built only from the reports in that focus folder, with th
 
 - Title: `# Focused security check — {name}`.
 - Add this line under the run line: `Focus: {request} ({categories}). Nothing else was reviewed.`
+- Leave out "Problems that span services".
 - "Repositories" lists every repo in the inventory. Use the status `Not checked yet` for repos still queued, so that a missing repo is not mistaken for a clean one.
