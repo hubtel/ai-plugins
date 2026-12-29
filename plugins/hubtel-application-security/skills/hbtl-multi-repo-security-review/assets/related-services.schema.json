@@ -2,22 +2,62 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://hubtel.com/schemas/hbtl-multi-repo-security-review/related-services-1.0.json",
   "title": "Hubtel related services",
-  "description": "security-review/related-services.json in the results repository. See references/related-services.md.",
+  "description": "related-services.json in a repository's results folder. See references/related-services.md.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "updated_at", "services", "calls", "linked_findings", "compared"],
+  "required": [
+    "schema_version",
+    "repo",
+    "updated_at",
+    "services_checked",
+    "services",
+    "called_by",
+    "linked_findings",
+    "compared"
+  ],
   "properties": {
-    "schema_version": { "const": "1.0" },
-    "updated_at": { "type": "string", "format": "date-time" },
+    "schema_version": {
+      "const": "1.0"
+    },
+    "repo": {
+      "description": "<project>/<repo> of the folder this file is in.",
+      "type": "string",
+      "pattern": "^[^/]+/[^/]+$"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "services_checked": {
+      "description": "False when the services this repo calls were not looked up.",
+      "type": "boolean"
+    },
     "services": {
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["name", "kind", "repo", "match", "reason"],
+        "required": [
+          "name",
+          "kind",
+          "repo",
+          "match",
+          "sources",
+          "purpose",
+          "reason"
+        ],
         "properties": {
-          "name": { "type": "string", "minLength": 1 },
-          "kind": { "enum": ["internal", "external", "infrastructure"] },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "enum": [
+              "internal",
+              "external",
+              "infrastructure"
+            ]
+          },
           "repo": {
             "description": "<project>/<repo>, or empty when there is no match.",
             "type": "string",
@@ -25,28 +65,50 @@
           },
           "match": {
             "description": "How the repo was matched. Only a person sets 'person'.",
-            "enum": ["person", "project-file", "cci", "routes", "none"]
+            "enum": [
+              "person",
+              "project-file",
+              "cci",
+              "routes",
+              "none"
+            ]
           },
-          "datadog_names": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+          "datadog_names": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "sources": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "code",
+                "datadog"
+              ]
+            }
+          },
+          "purpose": {
+            "type": "string"
+          },
           "reason": {
             "description": "Why it has no match or was not reviewed. Empty when neither applies.",
             "type": "string"
           }
         }
-      }
+      },
+      "description": "The services this repo calls. Empty when services_checked is false."
     },
-    "calls": {
+    "called_by": {
       "type": "array",
+      "uniqueItems": true,
       "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["from", "to", "sources", "purpose"],
-        "properties": {
-          "from": { "description": "<project>/<repo> of the caller.", "type": "string", "pattern": "^[^/]+/[^/]+$" },
-          "to": { "description": "The name of an entry in services.", "type": "string", "minLength": 1 },
-          "sources": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["code", "datadog"] } },
-          "purpose": { "type": "string" }
-        }
+        "type": "string",
+        "pattern": "^[^/]+/[^/]+$"
       }
     },
     "linked_findings": {
@@ -54,16 +116,51 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["title", "kind", "explanation", "findings"],
+        "required": [
+          "title",
+          "kind",
+          "explanation",
+          "findings"
+        ],
         "properties": {
-          "title": { "type": "string", "minLength": 1, "maxLength": 100 },
-          "kind": { "enum": ["combined", "same-cause", "answers"] },
-          "explanation": { "type": "string", "minLength": 1 },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "kind": {
+            "enum": [
+              "combined",
+              "same-cause",
+              "answers"
+            ]
+          },
+          "explanation": {
+            "type": "string",
+            "minLength": 1
+          },
           "findings": {
             "type": "array",
             "minItems": 2,
             "uniqueItems": true,
-            "items": { "type": "string", "pattern": "^SEC-[0-9A-F]{10}$" }
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "repo"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^SEC-[0-9A-F]{10}$"
+                },
+                "repo": {
+                  "type": "string",
+                  "pattern": "^[^/]+/[^/]+$"
+                }
+              }
+            }
           }
         }
       }
@@ -73,13 +170,29 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["from", "from_revision", "to", "to_revision", "compared_at"],
+        "required": [
+          "repo",
+          "revision",
+          "own_revision",
+          "compared_at"
+        ],
         "properties": {
-          "from": { "type": "string", "pattern": "^[^/]+/[^/]+$" },
-          "from_revision": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" },
-          "to": { "type": "string", "pattern": "^[^/]+/[^/]+$" },
-          "to_revision": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" },
-          "compared_at": { "type": "string", "format": "date-time" }
+          "repo": {
+            "type": "string",
+            "pattern": "^[^/]+/[^/]+$"
+          },
+          "revision": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{7,40}$"
+          },
+          "own_revision": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{7,40}$"
+          },
+          "compared_at": {
+            "type": "string",
+            "format": "date-time"
+          }
         }
       }
     }

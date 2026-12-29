@@ -21,17 +21,18 @@ Focus: {none, or the request and its categories}
    with the output folder above. That folder may already hold the previous
    findings.json: the review reads it to keep IDs, status, and notes. In a full
    review, treat findings that are only in the focused reports as previous
-   findings too. Those files may not exist.
+   findings too. Those files may not exist. The folder may also hold owner.json,
+   which contains names on purpose: leave it alone in this step.
    If Focus is not "none", do a focused review of only that.
 3. Do not change, commit to, or push the cloned repository. Do not commit or push
    the output folder; the orchestrator does that.
-4. Find who to contact about this repository, following {path to references/owners.md}.
-   Do not write any name or email to a file; return them in step 6.
+4. Write or refresh owner.json in the output folder, following
+   {path to references/owner.md}. Never change a confirmed contact, and do not put
+   a name or email in any other file or in your reply.
 5. Delete the temporary clone.
 6. Reply with exactly one line of JSON and nothing else:
      {"repo": "{project}/{repo}", "revision": "{revision}", "status": "done",
-      "open": {"Critical": 0, "High": 0, "Medium": 0, "Low": 0}, "blocked_areas": 0,
-      "contacts": [{"name": "", "email": "", "commits": 0, "last_commit_on": "YYYY-MM-DD"}]}
+      "open": {"Critical": 0, "High": 0, "Medium": 0, "Low": 0}, "blocked_areas": 0}
    If the clone or the review failed, reply with:
      {"repo": "{project}/{repo}", "revision": "{revision}", "status": "blocked",
       "reason": "<one sentence, no secrets>"}
@@ -39,7 +40,7 @@ Focus: {none, or the request and its categories}
 
 **For a focused run,** make these changes to the brief:
 
-- Leave out the `Focused reports` line, step 4, and `contacts` in the reply.
+- Leave out the `Focused reports` line and step 4.
 - Output folder: `{results_checkout}/security-review/focused/{name}/repos/{project}/{repo}`.
 - Add this line under it: `Full review's report, read only: {results_checkout}/security-review/repos/{project}/{repo}/findings.json`. It may not exist.
 - If the categories include `hardcoded-secret`, leave out `--filter=blob:none` in step 1, so the review can also search old file contents for secrets. If that clone fails or is too large, use the filtered one; the review then marks git history `Partially reviewed`.
@@ -73,7 +74,8 @@ stable ID, redaction, and report file rules in {path to hbtl-project-security-re
 5. Delete the temporary clones.
 6. Reply with only this JSON:
      {"start": "{project}/{repo}", "status": "done",
-      "linked_findings": [{"title": "", "kind": "combined", "explanation": "", "findings": []}],
+      "linked_findings": [{"title": "", "kind": "combined", "explanation": "",
+        "findings": [{"id": "", "repo": "<project>/<repo>"}]}],
       "changed": ["<finding ID>: <what changed>"]}
    If it failed, set status to "blocked" and add "reason": "<one sentence, no secrets>".
 ```

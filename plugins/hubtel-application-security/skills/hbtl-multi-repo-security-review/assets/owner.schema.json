@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hubtel.com/schemas/hbtl-multi-repo-security-review/owner-1.0.json",
+  "title": "Hubtel repository owner",
+  "description": "owner.json in a repository's results folder. See references/owner.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "project",
+    "repo",
+    "team",
+    "source",
+    "contacts",
+    "checked_on"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "project": {
+      "type": "string",
+      "minLength": 1
+    },
+    "repo": {
+      "type": "string",
+      "minLength": 1
+    },
+    "team": {
+      "description": "Product team. Empty means not known. Only a person fills it in.",
+      "type": "string"
+    },
+    "source": {
+      "description": "Only a person sets 'confirmed'.",
+      "enum": [
+        "confirmed",
+        "suggested",
+        "none"
+      ]
+    },
+    "contacts": {
+      "description": "Main contact first. Empty when source is 'none'.",
+      "type": "array",
+      "maxItems": 2,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "email"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "email": {
+            "type": "string",
+            "pattern": "^[^@\\s]+@hubtel\\.com$"
+          },
+          "commits": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "last_commit_on": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          }
+        }
+      }
+    },
+    "checked_on": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    }
+  }
+}

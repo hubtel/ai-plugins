@@ -83,9 +83,11 @@ scheduled Cursor Automation.
    `inline_cap` per run (default 10), and the next run continues the queue.
 4. Finds the services those repos call (from the code, and from Datadog when its MCP is connected), matches each
    to its repo, and reviews up to `max_related` of them (default 5). It then compares the two sides, links findings
-   that are worse together, and writes a service map to `related-services.md`. It looks one call out only, and lists
+   that are worse together, and writes `related-services.md` in both
+   repos' folders. It looks one call out only, and lists
    every service it could not match or review. Turn it off with `related_services=off`.
-5. Suggests who to contact about each repo, from its recent git history, in `owners.json`. A person confirms or
+5. Suggests who to contact about each repo, from its recent git history, in an
+   `owner.json` next to its findings. A person confirms or
    corrects it, and later runs keep that answer. Names and emails are kept out of every other file.
 6. Commits after each repo, rebuilds a combined `findings.csv` and `summary.md`, and pushes to the
    `users/cursor/findings` branch of the results repository (created from the default branch on the first run).

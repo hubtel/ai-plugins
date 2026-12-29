@@ -9,19 +9,19 @@ security-review/
   state.json                    # one entry per repository; see below
   findings.csv                  # combined findings from every repo
   summary.md                    # combined summary of the latest run
-  owners.json                   # who to contact about each repo; see owners.md
-  related-services.json         # which repo calls which service, and linked findings
-  related-services.md           # the same, for people
   repos/
     <project>/<repo>/
       findings.json             # written by hbtl-project-security-review
       findings.csv
       summary.md
+      owner.json                # who to contact; see owner.md
+      related-services.json     # services it calls and linked findings; see related-services.md
+      related-services.md       # the same, for people
   focused/
     <name>/                     # one per focus, such as hardcoded-credentials
       findings.csv              # combined, this focus only
       summary.md
-      repos/<project>/<repo>/   # same three files as above
+      repos/<project>/<repo>/   # findings.json, findings.csv and summary.md
 ```
 
 A full review never writes to `focused/`, and a focused run never writes outside its own folder there.
@@ -83,9 +83,10 @@ Run: {started_at} to {finished_at} · Mode: {subagent | inline} · Skill: hbtl-m
 Reviewed {n} ({n} as related services) · Blocked {n} · Still queued {n} · Unchanged since last scan {n}
 
 ## Problems that span services
-- {highest severity}: {title} ({ids}). See [related services](related-services.md).
+- {highest severity}: {title} ({ids}). See [{project}/{repo}](repos/{project}/{repo}/related-services.md).
 
-Services called but not reviewed: {n}. See [related services](related-services.md).
+Services called but not reviewed: {service, called by project/repo; or none}
+Calls not looked up yet: {project/repo list, or none}
 
 ## Open findings
 | Severity | Count |
@@ -104,7 +105,7 @@ Services called but not reviewed: {n}. See [related services](related-services.m
 
 "Revoke now" lists every `open` finding with the category `hardcoded-secret`, from all repos including ones not scanned in this run. Never write the secret itself. Leave the section out when there are none.
 
-"Problems that span services" lists the `linked_findings` in `related-services.json`, highest severity first. If there are none, write "None found." Keep the line about services not reviewed. Leave the whole section out if `related-services.json` does not exist.
+"Problems that span services" lists each group in `linked_findings` once, highest severity first, with a link to the start repo's file. If there are none, write "None found." Always keep the two lines about gaps; "Calls not looked up yet" lists every repo that has no `related-services.json` or has `services_checked: false`. Leave the whole section out if no repo has the file.
 
 Counts are open findings only. If inline mode left repos queued, say how many and that the next run continues with them.
 

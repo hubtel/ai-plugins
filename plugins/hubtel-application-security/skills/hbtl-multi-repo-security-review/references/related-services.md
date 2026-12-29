@@ -29,7 +29,7 @@ Set each service's `kind`:
 
 Try these in order, and stop at the first clear match:
 
-1. A match already saved in `related-services.json`, if the repo is still in Azure DevOps. A `person` match always wins.
+1. A match already saved for that service in any repo's `related-services.json`, if the matched repo is still in Azure DevOps. A `person` match always wins, so a correction made in one folder applies to every repo that calls the service.
 2. A repo that has a deployable project file with the service's name, such as `<Service.Name>.csproj`. Use the Azure DevOps code search.
 3. The service record in the Hubtel CCI MCP, if it is connected.
 4. A repo that defines the routes the start repo calls.
@@ -78,16 +78,21 @@ Finally, update the reports:
 
 After any change, rebuild that repo's `findings.csv` and `summary.md`, and commit with the message `security-review: compare <project>/<repo> with <project>/<repo>`.
 
-## 5. Save the map
+## 5. Save the result
 
-Write `security-review/related-services.json`. It must validate against [`assets/related-services.schema.json`](../assets/related-services.schema.json). Update only the entries for repos compared in this run, and keep the rest.
+Write two files in the results folder of the start repo **and** of each related repo that was compared, so that both teams see the shared problems next to their own findings:
 
-| Part | Content |
-|------|---------|
-| `services` | One entry per service: its `name`, `kind`, matched `repo`, how it was matched, and its Datadog names. `reason` says why it has no match or was not reviewed. |
-| `calls` | One entry per caller and service, with `sources` (`code`, `datadog`, or both) and a short `purpose`. |
-| `linked_findings` | Groups of two or more findings to read together. |
-| `compared` | The revisions of each pair that was last compared. |
+- `related-services.json`, which must validate against [`assets/related-services.schema.json`](../assets/related-services.schema.json);
+- `related-services.md`, written from the JSON.
+
+| Part of the JSON | Content |
+|------------------|---------|
+| `repo` | `<project>/<repo>` of the folder the file is in. |
+| `services` | The services this repo calls: `name`, `kind`, matched `repo`, how it was matched, Datadog names, where the call was seen (`sources`), and `purpose`. `reason` says why it has no match or was not reviewed. |
+| `services_checked` | `true` when the repo was a start repo, so its calls were looked up. `false` when it is only here as a related repo; `services` is then empty, which does not mean that it calls nothing. |
+| `called_by` | Repos known to call this one. Others may exist. |
+| `linked_findings` | Groups of two or more findings to read together, with the repo of each. A group appears in the file of every repo it has a finding in. |
+| `compared` | The repos it was compared with, the revision of each side, and when. |
 
 `linked_findings` entries have a `kind`:
 
@@ -95,30 +100,32 @@ Write `security-review/related-services.json`. It must validate against [`assets
 - `same-cause`: one secret or one mistake is behind both, so one fix covers both.
 - `answers`: one finding settles what the other left open.
 
-Rebuild a group when either side is compared again. Remove it when fewer than two of its findings are `open`, and remove it from `related_findings` too.
-
-Then write `security-review/related-services.md` from the JSON:
+Keep the copies of a group identical. Write all the affected files together, and before committing check that each group is the same in every file that should have it. Update only what this comparison changed, and keep links to other repos. Rebuild a group when either side is compared again. Remove it when fewer than two of its findings are `open`, and remove it from `related_findings` too.
 
 ```markdown
-# Related services
+# Related services — {repo}
 
 Updated: {ISO 8601 UTC}
 
-## Problems that span services
+## Problems shared with other services
 ### {title}
 {explanation}
 
-- {severity}: {id} {finding title} ({project}/{repo})
+- {severity}: {id} {finding title} (this repo)
+- {severity}: {id} {finding title} ([{project}/{repo}]({relative path to that repo's related-services.md}))
 
-## Service map
-| Service | Called by | Seen in | Repository | Reviewed |
-|---------|-----------|---------|------------|----------|
-| {name} | {project}/{repo} | code, Datadog | {project}/{repo} | {short revision} |
+## Services this repo calls
+| Service | Seen in | Purpose | Repository | Reviewed |
+|---------|---------|---------|------------|----------|
+| {name} | code, Datadog | {purpose} | {project}/{repo} | {short revision} |
+
+## Called by
+- {project}/{repo}
 
 ## Not reviewed
-- {service}, called by {project}/{repo}: {reason}
+- {service}: {reason}
 ```
 
-Order the problems by their highest severity. In "Service map", write `Not matched` or `Not reviewed` where that applies, and `Outside Hubtel` for external services. "Not reviewed" lists only internal services. Leave out "Problems that span services" if there are none, but keep "Not reviewed" and write "None." so a gap is never mistaken for a clean result.
+Order the problems by their highest severity, and write "None found." if there are none. In the table, write `Not matched` or `Not reviewed` where that applies, and `Outside Hubtel` for external services. When `services_checked` is `false`, replace the table with "Not looked up yet." and leave out "Not reviewed". Otherwise always keep "Not reviewed", which lists only internal services, and write "None." if it is empty, so a gap is never mistaken for a clean result.
 
 The redaction rules apply to both files. Name a service by its service name, not its address. An internal host that has no other name is written as `unnamed service ({what it is used for})`. The name of an external company or its public domain is fine.
